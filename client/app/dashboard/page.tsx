@@ -1,16 +1,19 @@
 'use client';
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
+import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
 import { AnimatePresence, motion } from 'framer-motion';
 import { AlertTriangle, ArrowUpRight, Check, Coins, Copy, FileCode, Link2, Plus, ShieldCheck } from 'lucide-react';
 import { fetchUserCreditBalance, fetchUserCreditHistory } from '../../utils/solaceService';
 import { useWallet } from '../../context/WalletContext';
 import { useToast } from '../../context/ToastContext';
-import PricingModal from '../../components/pricing/PricingModal';
-import RiskChart3D, { type RiskBar } from '../../components/dashboard/RiskChart3D';
+import type { RiskBar } from '../../components/dashboard/RiskChart3D';
 import ContractSwitcherDropdown from '../../components/dashboard/ContractSwitcherDropdown';
-import InvariantExplanationModal from '../../components/dashboard/InvariantExplanationModal';
+
+import PricingModal from '../../components/pricing/PricingModal';
+const RiskChart3D = dynamic(() => import('../../components/dashboard/RiskChart3D'), { ssr: false });
+const InvariantExplanationModal = dynamic(() => import('../../components/dashboard/InvariantExplanationModal'), { ssr: false });
 import {
   FeedList,
   ScoreStrip,
@@ -82,9 +85,11 @@ export default function DashboardPage() {
       return;
     }
     try {
-      const balance = await fetchUserCreditBalance(target);
+      const [balance, history] = await Promise.all([
+        fetchUserCreditBalance(target),
+        fetchUserCreditHistory(target),
+      ]);
       setUserCredits(balance);
-      const history = await fetchUserCreditHistory(target);
       setPurchaseHistory(history?.purchases || []);
     } catch (_) {}
   };
@@ -157,7 +162,7 @@ export default function DashboardPage() {
             contractName: first.contract || 'Soroban Smart Contract',
             subtitle: (first.contract || 'contract').toLowerCase().replace(/\s+/g, '_') + '.rs',
             contractHash: first.hash,
-            riskScore: first.riskScore ?? (first.isSecure ? 95 : 60),
+            riskScore: first.riskScore ?? (first.isSecure ? 15 : 60),
             isSecure: first.isSecure ?? true,
             summary: first.summary || 'Smart contract AST inspection verified invariants on Stellar Soroban.',
             vulnerabilitiesCount: first.vulnerabilities?.length ?? (first.isSecure ? 0 : 1),
@@ -345,7 +350,6 @@ export default function DashboardPage() {
 
   const totalOpenCount = allIssuesList.filter(({ a, v, j }) => !resolvedIssues.has(`${a.hash}::${v.title || j}`)).length;
   const totalResolvedCount = allIssuesList.filter(({ a, v, j }) => resolvedIssues.has(`${a.hash}::${v.title || j}`)).length;
-  const scopedAnchored = scoped.filter((a) => a.anchorResult).length;
   const scopedSecure = scoped.filter((a) => a.isSecure).length;
 
   // Issue surface: Common known vulnerabilities in Soroban smart contracts
@@ -635,16 +639,6 @@ export default function DashboardPage() {
       href: `/reports?hash=${a.hash}`,
       at: when(a.date, a.time) - i, // keep stored (newest-first) order on ties
     })),
-    ...auditHistory
-      .filter((a) => a.anchorResult)
-      .map((a, i) => ({
-        id: `anchor-${a.hash}-${i}`,
-        title: `Anchored ${a.contract || 'audit'} on-chain`,
-        meta: <>{a.date || 'Recently'} · Stellar testnet</>,
-        tone: 'emerald' as const,
-        href: `/reports?hash=${a.hash}`,
-        at: when(a.date, a.time) + 1,
-      })),
     ...purchaseHistory.map((p, i) => ({
       id: `buy-${p.id || p.transactionHash || i}`,
       title: `Bought ${p.packageName || 'credit bundle'} (+${p.credits})`,
@@ -878,7 +872,7 @@ export default function DashboardPage() {
                           contractName: found.contract || 'Soroban Contract',
                           subtitle: (found.contract || 'contract').toLowerCase().replace(/\s+/g, '_') + '.rs',
                           contractHash: found.hash,
-                          riskScore: found.riskScore ?? (found.isSecure ? 95 : 60),
+                          riskScore: found.riskScore ?? (found.isSecure ? 15 : 60),
                           isSecure: found.isSecure ?? true,
                           summary: found.summary || 'Smart contract AST inspection.',
                           vulnerabilitiesCount: found.vulnerabilities?.length ?? 0,
@@ -918,7 +912,7 @@ export default function DashboardPage() {
                         {[
                           { n: scopedSecure, label: 'Verified secure' },
                           { n: scoped.length - scopedSecure, label: 'Action required' },
-                          { n: scopedAnchored, label: 'Anchored on-chain' },
+                          { n: severity.CRITICAL + severity.HIGH, label: 'Critical / high findings' },
                         ].map((s) => (
                           <div
                             key={s.label}
@@ -932,8 +926,15 @@ export default function DashboardPage() {
                       </div>
                     </section>
                     <section>
-                      <p className="mb-4 text-xs text-slate-500">Risk score distribution</p>
-                      <ScoreStrip items={scoreItems} />
+                      <p className="mb-4 text-xs text-slate-500">Where this analysis falls</p>
+                      <ScoreStrip
+                        items={scoreItems}
+                        active={
+                          activeAudit && typeof activeAudit.riskScore === 'number'
+                            ? { score: activeAudit.riskScore, label: activeAudit.contractName }
+                            : null
+                        }
+                      />
                     </section>
                   </motion.div>
                 ) : (
@@ -1037,7 +1038,7 @@ export default function DashboardPage() {
             <Tile className="flex flex-col">
               <TileHeader title="Recent activity" action={<ViewAll href="/reports" />} />
               <div className="pt-2 max-h-[380px] overflow-y-auto modern-code-scrollbar pr-1">
-                <FeedList items={activity} empty="Activity from audits, anchors and purchases shows up here." />
+                <FeedList items={activity} empty="Activity from audits and purchases shows up here." />
               </div>
             </Tile>
           </div>

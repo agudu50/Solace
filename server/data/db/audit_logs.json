@@ -312,5 +312,41 @@
     },
     "ip_address": "127.0.0.1",
     "created_at": "2026-11-23T22:30:25.296Z"
+  },
+  {
+    "id": "log_f25f53aa2be4d369f02fbf5ac4de2bc8",
+    "actor_wallet": "GCTQDQF24R6AZOELZJ7HN75GH5OAXTA5BI2UTY5P7VEOL4IMJ3Q5Y7VA",
+    "action": "TEST_CREDIT_ADJUSTMENT",
+    "target": "GDMFOKWOB4JOIDQYPM3EYEC624WRXSLIHUSJLNZ5XNZEPGXDEJGJCKMI",
+    "details": {
+      "amount": 5,
+      "reason": "Test credit compensation"
+    },
+    "ip_address": "127.0.0.1",
+    "created_at": "2026-11-29T20:59:44.741Z"
+  },
+  {
+    "id": "log_d2eb1f568b0fb8bf695731aea8bd3aed",
+    "actor_wallet": "GB2DDO23ANVX2WITMAYN5DOYU5HCICDUHBUNFIVYRKNAHY2COGCQQA4M",
+    "action": "TEST_CREDIT_ADJUSTMENT",
+    "target": "GBH2FHTVEFQXRI3SZTT23YGWBKSYRPLDUSSLKZDE2G65CTZ4ECMWDOE4",
+    "details": {
+      "amount": 5,
+      "reason": "Test credit compensation"
+    },
+    "ip_address": "127.0.0.1",
+    "created_at": "2026-11-29T21:28:34.219Z"
+  },
+  {
+    "id": "log_263690ad36691b2d1e7078b96999d560",
+    "actor_wallet": "GAZM7QWDUO6MJJVT45EIBWRHNIHM4LNWXKMVCZM5R3IM5Y4LLEACLGNH",
+    "action": "TEST_CREDIT_ADJUSTMENT",
+    "target": "GCRSKWJBNG5QIMF4KVZKHCWX7ALJ2E3QBOZBE2Z7AGLF2J5YJ5A3SLTH",
+    "details": {
+      "amount": 5,
+      "reason": "Test credit compensation"
+    },
+    "ip_address": "127.0.0.1",
+    "created_at": "2026-11-29T21:48:54.554Z"
   }
 ]

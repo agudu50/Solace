@@ -19,6 +19,20 @@ function visitorId() {
   }
 }
 
+/** Random per-device id persisted in localStorage for unique visitor counting. */
+function clientId() {
+  try {
+    let id = localStorage.getItem('solace_client_id');
+    if (!id) {
+      id = Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, '0')).join('');
+      localStorage.setItem('solace_client_id', id);
+    }
+    return id;
+  } catch {
+    return '';
+  }
+}
+
 /**
  * Lets the admin console show how many people have Solace open right now and
  * on which page. Sends the current path every 30s and on navigation.
@@ -29,7 +43,8 @@ export default function PresenceBeacon() {
   useEffect(() => {
     const id = visitorId();
     if (!id) return;
-    const beat = () => sendHeartbeat(id, pathname || '/');
+    const cid = clientId() || id;
+    const beat = () => sendHeartbeat(id, pathname || '/', cid);
     beat();
     const timer = setInterval(beat, BEAT_MS);
     const onVisible = () => document.visibilityState === 'visible' && beat();

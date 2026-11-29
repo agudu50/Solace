@@ -40,7 +40,7 @@ import PricingModal from '../pricing/PricingModal';
 export default function Navbar() {
   const pathname = usePathname();
   const router = useRouter();
-  const { walletKey, user, network, connecting, connect, disconnect, setNetwork, toggleNetwork, isAdmin } = useWallet();
+  const { walletKey, user, network, connecting, sessionLoading, connect, disconnect, setNetwork, toggleNetwork, isAdmin } = useWallet();
   const toast = useToast();
   const isLandingPage = pathname === '/';
   const isAuthenticated = Boolean(walletKey || user);
@@ -79,14 +79,10 @@ export default function Navbar() {
       return;
     }
 
-    logoTimerRef.current = setTimeout(() => {
-      if (logoClicksRef.current.length < 3) {
-        logoClicksRef.current = [];
-        if (pathname !== '/') {
-          router.push('/');
-        }
-      }
-    }, 280);
+    if (pathname !== '/') {
+      logoClicksRef.current = [];
+      router.push('/');
+    }
   };
 
   useEffect(() => {
@@ -163,7 +159,6 @@ export default function Navbar() {
     { label: 'Dashboard', href: '/dashboard', icon: LayoutDashboard },
     { label: 'Audit Studio', href: '/audit', icon: ShieldCheck },
     { label: 'Reports', href: '/reports', icon: FileText },
-    { label: 'Monitor', href: '/monitor', icon: Activity },
     ...(isAdmin ? [{ label: 'Admin Console', href: '/admin', icon: Terminal }] : []),
   ];
 
@@ -344,6 +339,11 @@ export default function Navbar() {
                 </div>
               )}
             </div>
+          ) : sessionLoading ? (
+            <div
+              aria-hidden
+              className="w-36 h-8 rounded-md bg-slate-200/70 dark:bg-white/10 animate-pulse"
+            />
           ) : (
             <>
               {/* Theme toggle (inside the account menu once connected) */}
@@ -415,14 +415,6 @@ export default function Navbar() {
                   </a>
                 ))}
                 <div className="my-1 border-t border-slate-200/60 dark:border-slate-800/60" />
-                <Link
-                  href="/monitor"
-                  onClick={() => setShowMobileMenu(false)}
-                  className="px-3 py-2 rounded-xl text-xs font-semibold text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition flex items-center justify-between"
-                >
-                  <span>Live Storage Rent Monitor</span>
-                  <Activity className="w-4 h-4 text-accent" />
-                </Link>
                 {isAuthenticated && (
                   <Link
                     href="/dashboard"

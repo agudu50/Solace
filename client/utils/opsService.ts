@@ -74,17 +74,39 @@ export async function reportIssue(input: { title: string; description?: string; 
   return call<{ id: string }>('/api/issues', { method: 'POST', body: JSON.stringify(input) }, 'Could not send your report.');
 }
 
-export async function sendHeartbeat(visitorId: string, path: string) {
+export async function sendHeartbeat(visitorId: string, path: string, clientId?: string) {
   try {
     await fetch(`${API_BASE_URL}/api/presence`, {
       method: 'POST',
       headers: headers(),
       credentials: 'include',
-      body: JSON.stringify({ visitorId, path }),
+      body: JSON.stringify({ visitorId, clientId: clientId || visitorId, path }),
       keepalive: true,
     });
   } catch (_) {
     /* presence is best-effort */
+  }
+}
+
+export interface CommunityStats {
+  visitors: number;
+  members: number;
+  online: number;
+}
+
+export async function fetchCommunityStats(): Promise<CommunityStats | null> {
+  try {
+    const res = await fetch(`${API_BASE_URL}/api/community-stats`, { cache: 'no-store' });
+    if (!res.ok) return null;
+    const data = await res.json();
+    if (!data?.success) return null;
+    return {
+      visitors: Number(data.visitors) || 0,
+      members: Number(data.members) || 0,
+      online: Number(data.online) || 0,
+    };
+  } catch {
+    return null;
   }
 }
 

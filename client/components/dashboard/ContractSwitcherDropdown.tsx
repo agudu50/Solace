@@ -106,7 +106,7 @@ export default function ContractSwitcherDropdown({
                 const name = c.contract || c.contractName || 'Soroban Contract';
                 const file = c.subtitle || `${name.toLowerCase().replace(/\s+/g, '_')}.rs`;
                 const isSecure = c.isSecure ?? true;
-                const score = c.riskScore ?? (isSecure ? 95 : 60);
+                const score = c.riskScore ?? (isSecure ? 15 : 60);
 
                 return (
                   <button

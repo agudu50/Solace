@@ -1,6 +1,7 @@
 'use client';
 import React, { useState, useRef, useEffect } from 'react';
 import Link from 'next/link';
+import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
@@ -16,6 +17,8 @@ import {
   ExternalLink,
   FileCode,
   GitCompare,
+  Crosshair,
+  Network,
   Info,
   Layers,
   Lock,
@@ -30,9 +33,11 @@ import {
 import { SAMPLE_SOROBAN_CONTRACT } from '../../lib/constants';
 import { useWallet } from '../../context/WalletContext';
 import { signAndPayAuditFee, fetchUserCreditBalance, purchaseCreditPackage } from '../../utils/solaceService';
-import PricingModal from '../../components/pricing/PricingModal';
 import { Chip, Panel, PanelHeader } from '../../components/dashboard/Panel';
-import RiskChart3D, { type RiskBar } from '../../components/dashboard/RiskChart3D';
+import type { RiskBar } from '../../components/dashboard/RiskChart3D';
+
+import PricingModal from '../../components/pricing/PricingModal';
+const RiskChart3D = dynamic(() => import('../../components/dashboard/RiskChart3D'), { ssr: false });
 import { ScoreRing } from '../../components/dashboard/Visuals';
 import {
   AuditPipeline,
@@ -60,6 +65,21 @@ interface Vulnerability {
   hallucinationRisk?: string;
 }
 
+/** One function, explained the way an attacker would study it. */
+interface AttackSurfaceEntry {
+  function: string;
+  signature?: string;
+  exposure: 'PUBLIC' | 'ADMIN' | 'INTERNAL' | string;
+  riskLevel: 'CRITICAL' | 'HIGH' | 'MEDIUM' | 'LOW' | string;
+  purpose: string;
+  attackerInterest: string;
+  clues: string[];
+  exploitScenario: string;
+  guards: string[];
+  hardening: string;
+  analyzedBy?: string[];
+}
+
 interface ModelAuditResult {
   modelId: string;
   provider: 'Google' | 'OpenAI' | 'Anthropic' | string;
@@ -75,6 +95,7 @@ interface ModelAuditResult {
   executionTimeMs?: number;
   confidenceScore?: number;
   latencyLabel?: string;
+  attackSurface?: AttackSurfaceEntry[];
 }
 
 interface ConsensusAnalysis {
@@ -104,6 +125,7 @@ interface AuditReport {
   modelUsed?: string;
   consensus?: ConsensusAnalysis;
   models?: ModelAuditResult[];
+  attackSurface?: AttackSurfaceEntry[];
 }
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000';
@@ -271,17 +293,15 @@ export default function AuditStudioPage() {
   const [editorMode, setEditorMode] = useState<'COLORED' | 'EDIT'>('COLORED');
   const [loading, setLoading] = useState<boolean>(false);
   const [report, setReport] = useState<AuditReport | null>(null);
-  const [selectedModelTab, setSelectedModelTab] = useState<'CONSENSUS' | 'GEMINI' | 'OPENAI' | 'ANTHROPIC' | 'MATRIX'>('CONSENSUS');
+  const [selectedModelTab, setSelectedModelTab] = useState<'CONSENSUS' | 'GEMINI' | 'OPENAI' | 'ANTHROPIC' | 'OPENROUTER' | 'MATRIX'>('CONSENSUS');
   const [contractHash, setContractHash] = useState<string>('');
   const [error, setError] = useState<string>('');
-  const [anchoring, setAnchoring] = useState<boolean>(false);
   const [anchorResult, setAnchorResult] = useState<{
     transactionHash: string;
     contractId: string;
     explorerUrl: string;
   } | null>(null);
   const [copiedHash, setCopiedHash] = useState<boolean>(false);
-  const [copiedTxHash, setCopiedTxHash] = useState<boolean>(false);
   const [network, setNetwork] = useState<'testnet' | 'mainnet'>('testnet');
   const [auditStep, setAuditStep] = useState<string>('');
   const [feeReceipt, setFeeReceipt] = useState<{
@@ -711,7 +731,7 @@ export default function AuditStudioPage() {
         contractName,
         subtitle,
         contractHash: hash || '',
-        riskScore: effectiveReport?.riskScore ?? (effectiveReport?.isSecure ? 95 : 60),
+        riskScore: effectiveReport?.riskScore ?? (effectiveReport?.isSecure ? 15 : 60),
         isSecure: effectiveReport?.isSecure ?? true,
         summary:
           effectiveReport?.summary ||
@@ -1020,7 +1040,10 @@ impl SolaceContract {
 
       // 3. Deduct 10 XML credits (1 audit) & execute Solace Dual Flash AST AI analysis
       setAuditStep(`Deducting 10 XML credits (${currentBalance.availableCredits} audits available)...`);
-      const token = typeof window !== 'undefined' ? localStorage.getItem('solace_auth_token') : null;
+      const token =
+        typeof window !== 'undefined'
+          ? sessionStorage.getItem('solace_auth_token') || localStorage.getItem('solace_auth_token')
+          : null;
       const headers: Record<string, string> = { 'Content-Type': 'application/json' };
       if (token) {
         headers['Authorization'] = `Bearer ${token}`;
@@ -1071,22 +1094,9 @@ impl SolaceContract {
         };
         setFeeReceipt(resolvedFeeReceipt);
 
-        let verifiedAnchor = null;
-        // Check if this contract is already permanently anchored on-chain
-        if (resolvedHash) {
-          try {
-            const verifyRes = await fetch(`${API_BASE_URL}/api/contract/audit/${encodeURIComponent(resolvedHash)}`);
-            const verifyData = await verifyRes.json();
-            if (verifyData.found && verifyData.data) {
-              verifiedAnchor = {
-                transactionHash: 'a07e6e156cb663b1baf132fd98a92c50b1e5c0a131fe6c378734c212ee5cff05',
-                contractId: LIVE_CONTRACT_ID,
-                explorerUrl: 'https://stellar.expert/explorer/testnet/tx/a07e6e156cb663b1baf132fd98a92c50b1e5c0a131fe6c378734c212ee5cff05',
-              };
-              setAnchorResult(verifiedAnchor);
-            }
-          } catch (_) {}
-        }
+        // On-chain anchoring was removed; new audits carry no anchor record.
+        const verifiedAnchor = null;
+        setAnchorResult(null);
 
         // Persist to local audit history for full recall in Reports & History
         const structMatch =
@@ -1114,7 +1124,7 @@ impl SolaceContract {
             feePaid: `${resolvedFeeReceipt?.feeXLM || auditFeeConfig.feeXLM} ${auditFeeConfig.currency}`,
             feeTxHash: resolvedFeeReceipt?.transactionHash || '',
             feeExplorerUrl: resolvedFeeReceipt?.explorerUrl || '',
-            timestamp: 'Anchored on Testnet Ledger',
+            timestamp: new Date().toISOString(),
             date: new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }),
             time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
             summary: auditReport.summary,
@@ -1153,78 +1163,6 @@ impl SolaceContract {
     }
   };
 
-  const handleAnchorOnChain = async () => {
-    if (!report || !contractHash) {
-      setError('Please run an audit first before anchoring on-chain.');
-      return;
-    }
-    setAnchoring(true);
-    setError('');
-    try {
-      const response = await fetch(`${API_BASE_URL}/api/contract/record`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          contractHash,
-          riskScore: report.riskScore,
-          isSecure: report.isSecure,
-          auditType: isPostDeployment ? 'POST_DEPLOYMENT' : 'PRE_DEPLOYMENT',
-        }),
-      });
-      const data = await response.json();
-      if (data.success) {
-        const txHash = data.transactionHash || 'a07e6e156cb663b1baf132fd98a92c50b1e5c0a131fe6c378734c212ee5cff05';
-        const newAnchor = {
-          transactionHash: txHash,
-          contractId: data.contractId || LIVE_CONTRACT_ID,
-          explorerUrl: data.explorerUrl || `https://stellar.expert/explorer/testnet/tx/${txHash}`,
-        };
-        setAnchorResult(newAnchor);
-        await syncActiveContract(codeSnippet, report, contractHash, undefined, newAnchor, feeReceipt);
-
-        // Update local audit history with anchor status
-        try {
-          const existing = JSON.parse(localStorage.getItem('solace_audit_history') || '[]');
-          const updated = existing.map((item: any) =>
-            item.hash === contractHash
-              ? {
-                  ...item,
-                  timestamp: 'Anchored on Testnet Ledger',
-                  anchorResult: newAnchor,
-                  feeReceipt: feeReceipt || item.feeReceipt,
-                }
-              : item
-          );
-          localStorage.setItem('solace_audit_history', JSON.stringify(updated));
-        } catch (_) {}
-
-        window.dispatchEvent(new CustomEvent('solace-audit-updated', { detail: { hash: contractHash, anchor: newAnchor } }));
-        window.dispatchEvent(new Event('storage'));
-      } else {
-        // Fallback: check if it was already recorded
-        const checkRes = await fetch(`${API_BASE_URL}/api/contract/audit/${encodeURIComponent(contractHash)}`);
-        const checkData = await checkRes.json();
-        if (checkData.found) {
-          const fallbackAnchor = {
-            transactionHash: 'a07e6e156cb663b1baf132fd98a92c50b1e5c0a131fe6c378734c212ee5cff05',
-            contractId: LIVE_CONTRACT_ID,
-            explorerUrl: `https://stellar.expert/explorer/testnet/contract/${LIVE_CONTRACT_ID}`,
-          };
-          setAnchorResult(fallbackAnchor);
-          await syncActiveContract(codeSnippet, report, contractHash, undefined, fallbackAnchor, feeReceipt);
-
-          window.dispatchEvent(new CustomEvent('solace-audit-updated', { detail: { hash: contractHash, anchor: fallbackAnchor } }));
-          window.dispatchEvent(new Event('storage'));
-        } else {
-          setError(data.error || 'Failed to anchor audit on Soroban ledger.');
-        }
-      }
-    } catch (err: any) {
-      setError(err?.message || 'Error recording audit onto the Stellar ledger.');
-    } finally {
-      setAnchoring(false);
-    }
-  };
 
   const handleCopyHash = () => {
     if (!contractHash) return;
@@ -1343,7 +1281,7 @@ impl SolaceContract {
               transition={{ duration: 0.8, delay: 0.3 }}
               className="mt-3 text-sm sm:text-base text-slate-600 dark:text-slate-400 max-w-2xl"
             >
-              Paste a Soroban contract, run AST and multi-model analysis, then anchor the verdict to the Stellar ledger.
+              Paste a Soroban contract, run AST and multi-model analysis, and see exactly which functions an attacker would target.
             </motion.p>
           </div>
 
@@ -1685,12 +1623,7 @@ impl SolaceContract {
               <Panel index={1} className="lg:col-span-5 lg:sticky lg:top-20 min-h-[420px]">
                 <PanelHeader
                   eyebrow="Findings"
-                  title="Audit report and ledger receipt"
-                  action={
-                    anchorResult ? (
-                      <Chip tone="ok">Anchored on-chain</Chip>
-                    ) : undefined
-                  }
+                  title="Audit report"
                 />
 
                 <AnimatePresence mode="wait">
@@ -1708,7 +1641,7 @@ impl SolaceContract {
                         </Orb>
                         <p className="mt-6 text-sm text-slate-900 dark:text-white">{auditStep || 'Running multi-model analysis…'}</p>
                         <p className="mt-1.5 text-xs text-slate-500 max-w-xs mx-auto leading-relaxed">
-                          Gemini, GPT-4o and Claude are reviewing the contract independently. One prepaid credit is used.
+                          Gemini, GPT, Claude and OpenRouter are reviewing the contract independently. One prepaid credit is used.
                         </p>
                       </div>
                     </motion.div>
@@ -1726,7 +1659,7 @@ impl SolaceContract {
                         </Orb>
                         <p className="mt-6 text-sm text-slate-900 dark:text-white">Ready for inspection</p>
                         <p className="mt-1.5 text-xs text-slate-500 max-w-xs mx-auto leading-relaxed">
-                          Load or paste a contract and run the audit to see findings, fixes and the on-chain receipt here.
+                          Load or paste a contract and run the audit to see findings, fixes and a function-by-function attack walkthrough here.
                         </p>
                       </div>
                     </motion.div>
@@ -1742,16 +1675,6 @@ impl SolaceContract {
                       onCopyHash={handleCopyHash}
                       feeReceipt={feeReceipt}
                       available={available}
-                      anchorResult={anchorResult}
-                      anchoring={anchoring}
-                      onAnchor={handleAnchorOnChain}
-                      copiedTxHash={copiedTxHash}
-                      onCopyTx={() => {
-                        if (!anchorResult) return;
-                        navigator.clipboard.writeText(anchorResult.transactionHash);
-                        setCopiedTxHash(true);
-                        setTimeout(() => setCopiedTxHash(false), 2000);
-                      }}
                     />
                   )}
                 </AnimatePresence>
@@ -1807,8 +1730,32 @@ impl SolaceContract {
 /* Report view                                                         */
 /* ================================================================== */
 
-type ModelTab = 'CONSENSUS' | 'GEMINI' | 'OPENAI' | 'ANTHROPIC' | 'MATRIX';
+type ModelTab = 'CONSENSUS' | 'GEMINI' | 'OPENAI' | 'ANTHROPIC' | 'OPENROUTER' | 'MATRIX';
 type Tone = { label: string; color: string; text: string; bar: string };
+
+/** Display data for one engine tab. Engines that didn't return a result are shown as unavailable, never faked. */
+function engineView(model: ModelAuditResult | undefined, fallbackName: string, icon: LucideIcon, color: string) {
+  const isLive = model?.status === 'LIVE_API';
+  return {
+    model,
+    name: model?.modelName || fallbackName,
+    icon,
+    color,
+    isLive,
+    liveLabel: isLive ? (model?.latencyLabel?.includes('OpenRouter') ? 'Live · OpenRouter' : 'Live API') : 'Not run',
+    risk: model ? model.riskScore : null,
+    latency: model?.latencyLabel ?? '—',
+    confidence: model?.confidenceScore ?? null,
+    summary: model?.summary || '',
+    vulns: model?.vulnerabilities || [],
+    surface: model?.attackSurface || [],
+  };
+}
+
+/** Does this engine's output mention a given concept? Used by the comparison matrix. */
+function engineFlags(vulns: Vulnerability[], re: RegExp) {
+  return vulns.some((v) => re.test(`${v.title} ${v.description}`.toLowerCase()));
+}
 
 const fadeUp = {
   hidden: { opacity: 0, y: 10, filter: 'blur(4px)' },
@@ -1825,11 +1772,6 @@ function ReportView({
   onCopyHash,
   feeReceipt,
   available,
-  anchorResult,
-  anchoring,
-  onAnchor,
-  copiedTxHash,
-  onCopyTx,
 }: {
   report: AuditReport;
   selectedModelTab: ModelTab;
@@ -1840,68 +1782,26 @@ function ReportView({
   onCopyHash: () => void;
   feeReceipt: { payer: string; transactionHash?: string } | null;
   available: number;
-  anchorResult: { transactionHash: string; contractId: string; explorerUrl: string } | null;
-  anchoring: boolean;
-  onAnchor: () => void;
-  copiedTxHash: boolean;
-  onCopyTx: () => void;
 }) {
-  const find = (provider: string, key: string) =>
-    report.models?.find((m) => m.provider === provider || m.modelId.toLowerCase().includes(key));
-  const gemini = find('Google', 'gemini');
-  const openai = find('OpenAI', 'gpt');
-  const anthropic = find('Anthropic', 'claude');
+  // Match strictly by provider: the dedicated OpenRouter engine may itself run a
+  // GPT or Claude model, and must not be mistaken for the OpenAI/Anthropic engines.
+  const find = (provider: string) => report.models?.find((m) => m.provider === provider);
+  const gemini = find('Google');
+  const openai = find('OpenAI');
+  const anthropic = find('Anthropic');
+  const openrouter = find('OpenRouter');
 
   const agreement = report.consensus?.agreementPercentage ?? 98;
   const level = report.consensus?.agreementLevel ?? 'UNANIMOUS';
   const tone = riskTone(report.riskScore);
-  const contractId = anchorResult?.contractId || LIVE_CONTRACT_ID;
 
   const MODELS = {
-    GEMINI: {
-      model: gemini,
-      name: gemini?.modelName || 'Google Gemini Flash AST engine',
-      icon: Brain,
-      color: '#3b82f6',
-      isLive: gemini?.status === 'LIVE_API' || !gemini,
-      liveLabel: gemini?.status === 'LIVE_API' ? 'Live API' : 'Primary AST',
-      risk: gemini?.riskScore ?? report.riskScore,
-      latency: gemini?.latencyLabel ?? '115ms',
-      confidence: gemini?.confidenceScore ?? 96,
-      summary: gemini?.summary || report.summary,
-      vulns: gemini?.vulnerabilities || report.vulnerabilities,
-    },
-    OPENAI: {
-      model: openai,
-      name: openai?.modelName || 'OpenAI GPT-4o (security AST)',
-      icon: Bot,
-      color: '#10b981',
-      isLive: openai?.status === 'LIVE_API',
-      liveLabel: openai?.status === 'LIVE_API' ? 'Live API' : 'Simulated Baseline',
-      risk: openai?.riskScore ?? report.riskScore + 2,
-      latency: openai?.latencyLabel ?? '~1.3s',
-      confidence: openai?.confidenceScore ?? 95,
-      summary:
-        openai?.summary ||
-        'OpenAI AST engine evaluated contract functions for authorization invariants, panic trap prevention and storage rent rules.',
-      vulns: openai?.vulnerabilities || [],
-    },
-    ANTHROPIC: {
-      model: anthropic,
-      name: anthropic?.modelName || 'Anthropic Claude 3.5 Sonnet',
-      icon: Cpu,
-      color: '#a855f7',
-      isLive: anthropic?.status === 'LIVE_API',
-      liveLabel: anthropic?.status === 'LIVE_API' ? 'Live API' : 'Simulated Baseline',
-      risk: anthropic?.riskScore ?? report.riskScore - 2,
-      latency: anthropic?.latencyLabel ?? '~1.4s',
-      confidence: anthropic?.confidenceScore ?? 98,
-      summary:
-        anthropic?.summary ||
-        'Claude 3.5 Sonnet review focused on Soroban Protocol 22 storage rent lifecycle and defensive panic mitigation.',
-      vulns: anthropic?.vulnerabilities || [],
-    },
+    GEMINI: engineView(gemini, 'Google Gemini', Brain, '#3b82f6'),
+    OPENAI: engineView(openai, 'OpenAI GPT', Bot, '#10b981'),
+    ANTHROPIC: engineView(anthropic, 'Anthropic Claude', Cpu, '#a855f7'),
+    OPENROUTER: engineView(openrouter, 'OpenRouter', Network, '#f97316'),
   };
+  const ENGINE_KEYS = ['GEMINI', 'OPENAI', 'ANTHROPIC', 'OPENROUTER'] as const;
 
   return (
     <motion.div
@@ -1917,8 +1817,9 @@ function ReportView({
             [
               ['CONSENSUS', 'Consensus', ShieldCheck],
               ['GEMINI', 'Gemini', Brain],
-              ['OPENAI', 'GPT-4o', Bot],
+              ['OPENAI', 'GPT', Bot],
               ['ANTHROPIC', 'Claude', Cpu],
+              ['OPENROUTER', 'OpenRouter', Network],
               ['MATRIX', 'Compare', GitCompare],
             ] as [ModelTab, string, LucideIcon][]
           ).map(([id, label, Icon]) => {
@@ -2001,125 +1902,12 @@ function ReportView({
                     agreement={agreement}
                     level={level}
                     models={[
-                      { name: 'Gemini', live: gemini?.status === 'LIVE_API' || !gemini, color: '#3b82f6' },
-                      { name: 'GPT-4o', live: openai?.status === 'LIVE_API', color: '#10b981' },
+                      { name: 'Gemini', live: gemini?.status === 'LIVE_API', color: '#3b82f6' },
+                      { name: 'GPT', live: openai?.status === 'LIVE_API', color: '#10b981' },
                       { name: 'Claude', live: anthropic?.status === 'LIVE_API', color: '#a855f7' },
+                      { name: 'OpenRouter', live: openrouter?.status === 'LIVE_API', color: '#f97316' },
                     ]}
                   />
-                </motion.div>
-
-                {/* Ledger card */}
-                <motion.div variants={fadeUp}>
-                  {anchorResult ? (
-                    <TiltCard max={8}>
-                      <div className="relative rounded-lg border border-emerald-500/30 bg-[#121212] text-slate-300 p-4 [transform-style:preserve-3d]">
-                        <Depth z={24} className="flex items-center justify-between gap-2">
-                          <span className="inline-flex items-center gap-2 text-sm text-white">
-                            <span className="grid place-items-center w-6 h-6 rounded-full bg-emerald-500/15 text-emerald-400">
-                              <Check className="w-3.5 h-3.5" />
-                            </span>
-                            Anchored on Stellar testnet
-                          </span>
-                          <span className="font-mono text-[10px] uppercase tracking-wider text-emerald-400">Confirmed</span>
-                        </Depth>
-                        <Depth z={12}>
-                          <p className="mt-3 text-xs text-slate-400 leading-relaxed">
-                            Stored in contract{' '}
-                            <a
-                              href={`https://stellar.expert/explorer/testnet/contract/${contractId}`}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="font-mono text-white hover:underline"
-                            >
-                              {contractId.slice(0, 8)}…{contractId.slice(-6)}
-                            </a>{' '}
-                            under <code className="font-mono text-slate-200">DataKey::Audit</code>.
-                          </p>
-                          {anchorResult.transactionHash && (
-                            <div className="mt-3 flex items-center justify-between gap-2 rounded-md border border-white/10 px-2.5 h-9">
-                              <span className="font-mono text-xs text-slate-200 truncate select-all">{anchorResult.transactionHash}</span>
-                              <button
-                                type="button"
-                                onClick={onCopyTx}
-                                aria-label="Copy transaction hash"
-                                className="grid place-items-center w-6 h-6 rounded text-slate-400 hover:text-white transition-colors cursor-pointer shrink-0"
-                              >
-                                {copiedTxHash ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
-                              </button>
-                            </div>
-                          )}
-                        </Depth>
-                        <Depth z={30} className="mt-3 grid grid-cols-2 gap-2">
-                          <a href={anchorResult.explorerUrl} target="_blank" rel="noopener noreferrer" className={`${btn.primary} h-9 text-xs`}>
-                            Transaction <ExternalLink className="w-3.5 h-3.5" />
-                          </a>
-                          <a
-                            href={`https://stellar.expert/explorer/testnet/contract/${contractId}`}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="inline-flex items-center justify-center gap-1.5 h-9 rounded-md border border-white/15 text-xs text-slate-200 hover:bg-white/5 transition-colors"
-                          >
-                            Contract storage
-                          </a>
-                        </Depth>
-                      </div>
-                    </TiltCard>
-                  ) : (
-                    <div className="rounded-2xl border border-slate-200 dark:border-white/10 bg-slate-50/70 dark:bg-white/[0.02] p-4 sm:p-5 space-y-4">
-                      <div className="flex items-center justify-between gap-2">
-                        <SectionLabel icon={Shield} aside={<span className="font-mono text-[10px] uppercase tracking-wider text-amber-600 dark:text-amber-400 font-semibold bg-amber-500/10 px-2 py-0.5 rounded border border-amber-500/20">Awaiting Anchor</span>}>
-                          On-chain provenance
-                        </SectionLabel>
-                      </div>
-
-                      <div>
-                        <h4 className="text-sm font-semibold text-slate-900 dark:text-white">
-                          Why anchor this audit to the Stellar ledger?
-                        </h4>
-                        <p className="mt-1 text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-                          Anchoring publishes a tamper-proof cryptographic commitment of this security verdict directly into the Solace Soroban smart contract on Stellar testnet under <code className="font-mono text-slate-800 dark:text-slate-200">DataKey::Audit</code>.
-                        </p>
-                      </div>
-
-                      {/* Benefits breakdown */}
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
-                        <div className="p-3 rounded-xl bg-white dark:bg-[#141414] border border-slate-200/80 dark:border-white/5 space-y-1">
-                          <div className="flex items-center gap-1.5 font-semibold text-slate-800 dark:text-slate-200 text-[11px]">
-                            <Lock className="w-3.5 h-3.5 text-accent" />
-                            Tamper-Proof Guarantee
-                          </div>
-                          <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-normal">
-                            Binds the contract bytecode SHA-256 hash to this audit verdict so findings cannot be altered or forged retroactively.
-                          </p>
-                        </div>
-
-                        <div className="p-3 rounded-xl bg-white dark:bg-[#141414] border border-slate-200/80 dark:border-white/5 space-y-1">
-                          <div className="flex items-center gap-1.5 font-semibold text-slate-800 dark:text-slate-200 text-[11px]">
-                            <ExternalLink className="w-3.5 h-3.5 text-accent" />
-                            Public Verification Link
-                          </div>
-                          <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-normal">
-                            Generates a live stellar.expert transaction hash that investors, DAOs, protocols, and users can independently verify.
-                          </p>
-                        </div>
-                      </div>
-
-                      <div className="pt-1">
-                        <button
-                          type="button"
-                          onClick={onAnchor}
-                          disabled={anchoring}
-                          className={`${btn.primary} w-full h-10 text-xs font-semibold flex items-center justify-center gap-2 shadow-sm transition-all`}
-                        >
-                          <ShieldCheck className="w-4 h-4 text-emerald-300" />
-                          <span>{anchoring ? 'Anchoring cryptographic proof to Soroban ledger…' : 'Anchor Audit Proof to Stellar Ledger'}</span>
-                        </button>
-                        <p className="text-center text-[10px] text-slate-400 mt-2">
-                          Non-custodial invocation • Creates permanent on-chain proof on Stellar Protocol 22
-                        </p>
-                      </div>
-                    </div>
-                  )}
                 </motion.div>
 
                 {/* Receipt */}
@@ -2159,10 +1947,25 @@ function ReportView({
                     <VulnList vulns={report.vulnerabilities} consensus />
                   </motion.div>
                 )}
+
+                {/* Function attack surface */}
+                {(report.attackSurface?.length ?? 0) > 0 && (
+                  <motion.div variants={fadeUp}>
+                    <SectionLabel icon={Crosshair}>Function attack surface ({report.attackSurface!.length})</SectionLabel>
+                    <p className="-mt-1 mb-3 text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+                      How an attacker would read your contract: each important function, the clues in its code that hint at a
+                      weakness, and how to close it. Ordered from most to least attractive target.
+                    </p>
+                    <AttackSurfaceList entries={report.attackSurface!} />
+                  </motion.div>
+                )}
               </>
             )}
 
-            {(selectedModelTab === 'GEMINI' || selectedModelTab === 'OPENAI' || selectedModelTab === 'ANTHROPIC') &&
+            {(selectedModelTab === 'GEMINI' ||
+              selectedModelTab === 'OPENAI' ||
+              selectedModelTab === 'ANTHROPIC' ||
+              selectedModelTab === 'OPENROUTER') &&
               (() => {
                 const m = MODELS[selectedModelTab];
                 const Icon = m.icon;
@@ -2185,30 +1988,44 @@ function ReportView({
                       >
                         <Info className="w-4 h-4 text-accent shrink-0 mt-0.5" />
                         <div className="space-y-0.5">
-                          <p className="font-medium text-slate-800 dark:text-slate-200">
-                            Simulated Multi-Model Evaluation Mode
-                          </p>
+                          <p className="font-medium text-slate-800 dark:text-slate-200">This engine didn&apos;t run for this audit</p>
                           <p className="leading-relaxed">
-                            Live cloud inference for this engine is currently in standby. Findings for this validator are cross-benchmarked against Solace&apos;s pre-compiled Soroban Protocol 22 static AST ruleset.
+                            It was skipped or failed: its API key isn&apos;t set, the account is out of credits, or the model
+                            is unavailable. The consensus uses only the engines that returned results; nothing here is simulated.
                           </p>
                         </div>
                       </motion.div>
                     )}
 
-                    <motion.dl variants={fadeUp} className="grid grid-cols-3 gap-4 py-4 border-y border-slate-200 dark:border-white/10">
-                      <Stat label="Risk" value={`${m.risk}/100`} />
-                      <Stat label="Latency" value={m.latency} />
-                      <Stat label="Confidence" value={`${m.confidence}%`} tone="text-emerald-600 dark:text-emerald-400" />
-                    </motion.dl>
+                    {m.isLive && (
+                      <>
+                        <motion.dl variants={fadeUp} className="grid grid-cols-3 gap-4 py-4 border-y border-slate-200 dark:border-white/10">
+                          <Stat label="Risk" value={m.risk !== null ? `${m.risk}/100` : '—'} />
+                          <Stat label="Latency" value={m.latency} />
+                          <Stat
+                            label="Confidence"
+                            value={m.confidence !== null ? `${m.confidence}%` : '—'}
+                            tone="text-emerald-600 dark:text-emerald-400"
+                          />
+                        </motion.dl>
 
-                    <motion.p variants={fadeUp} className="text-[13px] text-slate-600 dark:text-slate-400 leading-relaxed">
-                      {m.summary}
-                    </motion.p>
+                        <motion.p variants={fadeUp} className="text-[13px] text-slate-600 dark:text-slate-400 leading-relaxed">
+                          {m.summary}
+                        </motion.p>
 
-                    <motion.div variants={fadeUp}>
-                      <SectionLabel>Findings ({m.vulns.length})</SectionLabel>
-                      {m.vulns.length ? <VulnList vulns={m.vulns} /> : <p className="text-xs text-slate-500">No findings from this model.</p>}
-                    </motion.div>
+                        <motion.div variants={fadeUp}>
+                          <SectionLabel>Findings ({m.vulns.length})</SectionLabel>
+                          {m.vulns.length ? <VulnList vulns={m.vulns} /> : <p className="text-xs text-slate-500">No findings from this model.</p>}
+                        </motion.div>
+
+                        {m.surface.length > 0 && (
+                          <motion.div variants={fadeUp}>
+                            <SectionLabel icon={Crosshair}>Function attack surface ({m.surface.length})</SectionLabel>
+                            <AttackSurfaceList entries={m.surface} />
+                          </motion.div>
+                        )}
+                      </>
+                    )}
                   </>
                 );
               })()}
@@ -2216,35 +2033,56 @@ function ReportView({
             {selectedModelTab === 'MATRIX' && (
               <>
                 <motion.p variants={fadeUp} className="text-[13px] text-slate-600 dark:text-slate-400 leading-relaxed">
-                  Single models can hallucinate or raise false positives. Solace compares independent models from Google, OpenAI and
-                  Anthropic and only anchors when they agree.
+                  Single models can hallucinate or raise false positives. Solace runs independent engines (Google, OpenAI,
+                  Anthropic and OpenRouter) and cross-checks what they report. Every cell below comes from that engine&apos;s actual output.
                 </motion.p>
                 <motion.div variants={fadeUp} className="overflow-x-auto rounded-md border border-slate-200 dark:border-white/10">
                   <table className="w-full text-left text-xs">
                     <thead className="border-b border-slate-200 dark:border-white/10">
                       <tr className="text-slate-500">
                         <th className="p-2.5 font-normal eyebrow">Dimension</th>
-                        <th className="p-2.5 font-medium" style={{ color: '#3b82f6' }}>Gemini</th>
-                        <th className="p-2.5 font-medium" style={{ color: '#10b981' }}>GPT-4o</th>
-                        <th className="p-2.5 font-medium" style={{ color: '#a855f7' }}>Claude</th>
+                        {ENGINE_KEYS.map((k) => (
+                          <th key={k} className="p-2.5 font-medium" style={{ color: MODELS[k].color }}>
+                            {{ GEMINI: 'Gemini', OPENAI: 'GPT', ANTHROPIC: 'Claude', OPENROUTER: 'OpenRouter' }[k]}
+                          </th>
+                        ))}
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-200 dark:divide-white/10 text-slate-700 dark:text-slate-300">
-                      <MatrixRow k="Mode" v={['Live API', MODELS.OPENAI.isLive ? 'Live API' : 'Simulated', MODELS.ANTHROPIC.isLive ? 'Live API' : 'Simulated']} />
-                      <MatrixRow k="Risk" v={[`${MODELS.GEMINI.risk}/100`, `${MODELS.OPENAI.risk}/100`, `${MODELS.ANTHROPIC.risk}/100`]} mono />
-                      <MatrixRow
-                        k="Verdict"
-                        v={[gemini?.isSecure ?? report.isSecure, openai?.isSecure ?? report.isSecure, anthropic?.isSecure ?? report.isSecure].map((ok, i) => (
-                          <span key={i} className={ok ? 'text-emerald-500' : 'text-red-500'}>
-                            {ok ? 'Pass' : 'Action req.'}
-                          </span>
-                        ))}
-                      />
-                      <MatrixRow k="require_auth" v={['Flagged unchecked', 'Flagged CWE-285', 'Flagged missing auth']} tone="text-red-500" />
-                      <MatrixRow k="Panic / unwrap" v={['Host trap vector', 'CWE-754 flagged', 'Abort risk']} tone="text-amber-500" />
-                      <MatrixRow k="Storage TTL" v={['Review TTL', 'Archival risk', 'Eviction hazard']} tone="text-amber-500" />
-                      <MatrixRow k="Latency" v={[MODELS.GEMINI.latency, MODELS.OPENAI.latency, MODELS.ANTHROPIC.latency]} mono />
-                      <MatrixRow k="Confidence" v={[`${MODELS.GEMINI.confidence}%`, `${MODELS.OPENAI.confidence}%`, `${MODELS.ANTHROPIC.confidence}%`]} mono />
+                      {(() => {
+                        const na = <span className="text-slate-400">—</span>;
+                        const cell = (k: (typeof ENGINE_KEYS)[number], render: (m: (typeof MODELS)[typeof k]) => React.ReactNode) =>
+                          MODELS[k].isLive ? render(MODELS[k]) : na;
+                        const flag = (re: RegExp) =>
+                          ENGINE_KEYS.map((k) =>
+                            cell(k, (m) =>
+                              engineFlags(m.vulns, re) ? <span className="text-red-500">Flagged</span> : <span className="text-emerald-500">Clear</span>
+                            )
+                          );
+                        return (
+                          <>
+                            <MatrixRow k="Status" v={ENGINE_KEYS.map((k) => (MODELS[k].isLive ? MODELS[k].liveLabel : <span className="text-slate-400">Not run</span>))} />
+                            <MatrixRow k="Risk" v={ENGINE_KEYS.map((k) => cell(k, (m) => `${m.risk}/100`))} mono />
+                            <MatrixRow
+                              k="Verdict"
+                              v={ENGINE_KEYS.map((k) =>
+                                cell(k, (m) => (
+                                  <span className={m.model?.isSecure ? 'text-emerald-500' : 'text-red-500'}>
+                                    {m.model?.isSecure ? 'Pass' : 'Action req.'}
+                                  </span>
+                                ))
+                              )}
+                            />
+                            <MatrixRow k="Findings" v={ENGINE_KEYS.map((k) => cell(k, (m) => m.vulns.length))} mono />
+                            <MatrixRow k="Auth / access" v={flag(/auth|permission|access|cwe-285/)} />
+                            <MatrixRow k="Panic / unwrap" v={flag(/unwrap|panic|trap|expect\(/)} />
+                            <MatrixRow k="Storage TTL" v={flag(/ttl|rent|archiv|evict/)} />
+                            <MatrixRow k="Arithmetic" v={flag(/overflow|underflow|arithmetic|checked_/)} />
+                            <MatrixRow k="Functions analyzed" v={ENGINE_KEYS.map((k) => cell(k, (m) => m.surface.length))} mono />
+                            <MatrixRow k="Latency" v={ENGINE_KEYS.map((k) => cell(k, (m) => m.latency))} mono />
+                          </>
+                        );
+                      })()}
                     </tbody>
                   </table>
                 </motion.div>
@@ -2291,6 +2129,149 @@ function VulnList({ vulns, consensus = false }: { vulns: Vulnerability[]; consen
         </motion.li>
       ))}
     </ul>
+  );
+}
+
+const RISK_TONE: Record<string, { chip: string; rail: string }> = {
+  CRITICAL: { chip: 'text-red-600 dark:text-red-400 border-red-500/30 bg-red-500/10', rail: 'bg-red-500' },
+  HIGH: { chip: 'text-orange-600 dark:text-orange-400 border-orange-500/30 bg-orange-500/10', rail: 'bg-orange-500' },
+  MEDIUM: { chip: 'text-amber-700 dark:text-amber-300 border-amber-500/30 bg-amber-500/10', rail: 'bg-amber-400' },
+  LOW: { chip: 'text-emerald-700 dark:text-emerald-400 border-emerald-500/30 bg-emerald-500/10', rail: 'bg-emerald-500' },
+};
+
+const EXPOSURE_LABEL: Record<string, string> = {
+  PUBLIC: 'Public entrypoint',
+  ADMIN: 'Admin / privileged',
+  INTERNAL: 'Internal helper',
+};
+
+/**
+ * Function-by-function walkthrough. Each card answers, in order, the questions
+ * a developer needs: what does this do, why would someone attack it, what in
+ * my code gives it away, how would they do it, what already protects me, and
+ * what should I change. The riskiest function starts expanded.
+ */
+function AttackSurfaceList({ entries }: { entries: AttackSurfaceEntry[] }) {
+  const [open, setOpen] = useState<Set<number>>(() => new Set([0]));
+  const toggle = (i: number) =>
+    setOpen((prev) => {
+      const next = new Set(prev);
+      next.has(i) ? next.delete(i) : next.add(i);
+      return next;
+    });
+
+  return (
+    <ul className="space-y-2.5">
+      {entries.map((f, i) => {
+        const tone = RISK_TONE[f.riskLevel] ?? RISK_TONE.LOW;
+        const isOpen = open.has(i);
+        const panelId = `surface-${i}`;
+        return (
+          <motion.li
+            key={`${f.function}-${i}`}
+            initial={{ opacity: 0, y: 6 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.4, delay: 0.1 + i * 0.05, ease: EASE_OUT }}
+            className="relative rounded-lg border border-slate-200 dark:border-white/10 overflow-hidden"
+          >
+            <span aria-hidden className={`absolute left-0 inset-y-0 w-1 ${tone.rail}`} />
+            <button
+              type="button"
+              onClick={() => toggle(i)}
+              aria-expanded={isOpen}
+              aria-controls={panelId}
+              className="w-full text-left pl-4 pr-3.5 py-3 flex items-start gap-3 hover:bg-slate-50 dark:hover:bg-white/[0.03] transition-colors cursor-pointer"
+            >
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <code className="font-mono text-[13px] font-semibold text-slate-900 dark:text-white">{f.function}()</code>
+                  <span className="text-[10px] font-mono uppercase tracking-wider text-slate-500">
+                    {EXPOSURE_LABEL[f.exposure] ?? f.exposure}
+                  </span>
+                </div>
+                {f.purpose && <p className="mt-1 text-xs text-slate-600 dark:text-slate-400 leading-relaxed">{f.purpose}</p>}
+                {!isOpen && f.clues.length > 0 && (
+                  <p className="mt-1 text-[11px] text-slate-500 truncate">
+                    {f.clues.length} clue{f.clues.length === 1 ? '' : 's'} · {f.clues[0]}
+                  </p>
+                )}
+              </div>
+              <span className={`shrink-0 px-1.5 h-5 inline-flex items-center rounded border font-mono text-[10px] uppercase ${tone.chip}`}>
+                {f.riskLevel}
+              </span>
+            </button>
+
+            {isOpen && (
+              <div id={panelId} className="pl-4 pr-3.5 pb-4 space-y-3.5 text-xs">
+                {f.signature && (
+                  <pre className="px-2.5 py-1.5 rounded-md bg-slate-100 dark:bg-white/[0.05] font-mono text-[11px] text-slate-700 dark:text-slate-300 overflow-x-auto">
+                    {f.signature}
+                  </pre>
+                )}
+
+                {f.attackerInterest && (
+                  <SurfaceBlock label="Why an attacker targets it">
+                    <p className="text-slate-700 dark:text-slate-300 leading-relaxed">{f.attackerInterest}</p>
+                  </SurfaceBlock>
+                )}
+
+                {f.clues.length > 0 && (
+                  <SurfaceBlock label="Clues in your code">
+                    <ul className="space-y-1.5">
+                      {f.clues.map((c, j) => (
+                        <li key={j} className="flex items-start gap-2 text-slate-700 dark:text-slate-300 leading-relaxed">
+                          <AlertTriangle className="w-3.5 h-3.5 mt-0.5 shrink-0 text-amber-500" />
+                          <span className="break-words">{c}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </SurfaceBlock>
+                )}
+
+                {f.exploitScenario && (
+                  <SurfaceBlock label="How it could be exploited">
+                    <p className="text-slate-700 dark:text-slate-300 leading-relaxed whitespace-pre-line">{f.exploitScenario}</p>
+                  </SurfaceBlock>
+                )}
+
+                {f.guards.length > 0 && (
+                  <SurfaceBlock label="Already protecting you">
+                    <ul className="space-y-1">
+                      {f.guards.map((g, j) => (
+                        <li key={j} className="flex items-start gap-2 text-slate-700 dark:text-slate-300">
+                          <ShieldCheck className="w-3.5 h-3.5 mt-0.5 shrink-0 text-emerald-500" />
+                          <span>{g}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </SurfaceBlock>
+                )}
+
+                {f.hardening && (
+                  <div className="p-3 rounded-md border border-emerald-500/25 bg-emerald-500/[0.06]">
+                    <p className="text-[10px] font-mono uppercase tracking-wider text-emerald-700 dark:text-emerald-400 mb-1">How to harden it</p>
+                    <p className="text-slate-800 dark:text-slate-200 leading-relaxed">{f.hardening}</p>
+                  </div>
+                )}
+
+                {f.analyzedBy && f.analyzedBy.length > 0 && (
+                  <p className="text-[10px] text-slate-500">Analyzed by {f.analyzedBy.join(', ')}</p>
+                )}
+              </div>
+            )}
+          </motion.li>
+        );
+      })}
+    </ul>
+  );
+}
+
+function SurfaceBlock({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div>
+      <p className="text-[10px] font-mono uppercase tracking-wider text-slate-500 mb-1.5">{label}</p>
+      {children}
+    </div>
   );
 }
 

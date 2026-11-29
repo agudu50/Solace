@@ -6,7 +6,6 @@ export interface NavLink {
 export const NAV_LINKS: NavLink[] = [
   { href: '/', label: 'Audit Studio' },
   { href: '/reports', label: 'Verified Reports' },
-  { href: '/monitor', label: 'Live Monitor' },
 ];
 
 export const SAMPLE_SOROBAN_CONTRACT: string = `// Solace Sample Soroban Smart Contract

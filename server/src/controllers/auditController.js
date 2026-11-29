@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import { analyzeContractWithAI, CANDIDATE_MODELS } from '../services/aiAuditor.js';
+import { validateSmartContractCode } from '../services/multiModelAuditor.js';
 import sorobanService from '../services/sorobanService.js';
 import creditStore, {
   getPackages,
@@ -18,6 +19,15 @@ export async function auditContract(req, res, next) {
       return res.status(400).json({
         success: false,
         error: 'Contract code snippet is required as a non-empty string in "codeSnippet", "contractCode", or "code".',
+      });
+    }
+
+    const preflight = validateSmartContractCode(code);
+    if (!preflight.isSmartContract) {
+      return res.status(400).json({
+        success: false,
+        notSmartContract: true,
+        error: preflight.reason,
       });
     }
 
@@ -41,7 +51,33 @@ export async function auditContract(req, res, next) {
       });
     }
 
-    // Credit-based verification: require user to have >= 1 credit (or verified receipt)
+    // Pre-check credit balance before invoking live AI engines (without deducting yet)
+    if (userWallet && !clientFeeReceipt) {
+      const balance = getUserBalance(userWallet);
+      if (!balance || balance.availableCredits < 1) {
+        return res.status(402).json({
+          success: false,
+          needsCredits: true,
+          error:
+            'Insufficient audit credits. Please purchase a prepaid credit bundle (Starter: 30 XLM for 3 audits, Growth: 60 XLM for 6 audits, or Professional: 90 XLM for 9 audits).',
+          packages: getPackages(),
+        });
+      }
+    }
+
+    console.log(`[*] [Audit] Incoming ${auditType} audit request (Hash: ${contractHash.slice(0, 12)}...)`);
+
+    const report = await analyzeContractWithAI(code, Boolean(isPostDeployment));
+
+    if (report && report.isSmartContract === false) {
+      return res.status(400).json({
+        success: false,
+        notSmartContract: true,
+        error: report.rejectionReason || 'The submitted input does not appear to be valid smart contract code.',
+      });
+    }
+
+    // Deduct 1 audit credit only after live AI confirms valid smart contract analysis
     let creditReceipt = null;
     if (userWallet) {
       try {
@@ -62,10 +98,6 @@ export async function auditContract(req, res, next) {
         }
       }
     }
-
-    console.log(`[*] [Audit] Incoming ${auditType} audit request (Hash: ${contractHash.slice(0, 12)}...)`);
-
-    const report = await analyzeContractWithAI(code, Boolean(isPostDeployment));
 
     // Record analysis job in database
     try {

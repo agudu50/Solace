@@ -231,42 +231,8 @@ export default function InteractiveScanner() {
     setShowPatch(false);
   };
 
-  const persistReport = (auditor: string) => {
-    const scanReport = {
-      id: `scan-${Date.now()}`,
-      contract: sample.filename,
-      contractName: sample.filename,
-      hash: sample.contractHash,
-      contractHash: sample.contractHash,
-      auditType: 'PRE_DEPLOYMENT',
-      riskScore: sample.riskScore,
-      isSecure: sample.riskScore >= 90,
-      auditor,
-      date: new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }),
-      time: new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' }),
-      ledgerSequence: '#4829104',
-      invariants: [
-        'Invariant-1: require_auth() on State Mutations',
-        'Invariant-2: Storage TTL Rent Extension Bound',
-        'Invariant-3: Safe Checked Arithmetic',
-      ],
-      vulnerabilities: [
-        {
-          title: sample.vulnTitle,
-          severity: sample.severity,
-          description: sample.astExplanation,
-          recommendation: sample.fixedSnippet,
-        },
-      ],
-    };
-    try {
-      const stored = JSON.parse(localStorage.getItem('solace_audit_history') || '[]');
-      const filtered = Array.isArray(stored)
-        ? stored.filter((item: any) => (item.contract || item.contractName) !== scanReport.contract)
-        : [];
-      localStorage.setItem('solace_audit_history', JSON.stringify([scanReport, ...filtered]));
-    } catch (_) {}
-    window.dispatchEvent(new CustomEvent('solace-audit-completed', { detail: scanReport }));
+  const persistReport = (_auditor: string) => {
+    // Landing-page simulator preview only; do not write sample/mock reports into real audit history.
   };
 
   const runScan = async () => {

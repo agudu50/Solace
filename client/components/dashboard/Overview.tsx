@@ -123,47 +123,236 @@ export function SeverityBar({ counts }: { counts: SeverityCounts }) {
 /* Score strip: every audit placed on a 0–100 track                     */
 /* ------------------------------------------------------------------ */
 
-export function ScoreStrip({ items }: { items: { id: string; score: number; label: string; secure: boolean }[] }) {
+/**
+ * Risk zones on the 0–100 risk scale (higher = riskier). Thresholds match the
+ * server (`isSecure = riskScore <= 30`) and the audit page verdict (>70 critical).
+ */
+export const RISK_BANDS = [
+  {
+    key: 'secure',
+    label: 'Secure',
+    min: 0,
+    max: 30,
+    bar: 'bg-emerald-500',
+    soft: 'bg-emerald-500/15',
+    text: 'text-emerald-700 dark:text-emerald-400',
+    chip: 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/30',
+    meaning: 'Core Soroban invariants hold. Auth guards, storage rent and error handling look sound.',
+  },
+  {
+    key: 'moderate',
+    label: 'Moderate',
+    min: 31,
+    max: 50,
+    bar: 'bg-amber-400',
+    soft: 'bg-amber-400/15',
+    text: 'text-amber-700 dark:text-amber-300',
+    chip: 'bg-amber-400/15 text-amber-800 dark:text-amber-200 border-amber-400/40',
+    meaning: 'Weaknesses an attacker could chain together. Review TTL, panics and arithmetic before mainnet.',
+  },
+  {
+    key: 'high',
+    label: 'High',
+    min: 51,
+    max: 70,
+    bar: 'bg-orange-500',
+    soft: 'bg-orange-500/15',
+    text: 'text-orange-700 dark:text-orange-300',
+    chip: 'bg-orange-500/10 text-orange-700 dark:text-orange-300 border-orange-500/30',
+    meaning: 'Exploitable paths likely exist. Fix the flagged entrypoints before deploying.',
+  },
+  {
+    key: 'critical',
+    label: 'Critical',
+    min: 71,
+    max: 100,
+    bar: 'bg-rose-500',
+    soft: 'bg-rose-500/15',
+    text: 'text-rose-700 dark:text-rose-400',
+    chip: 'bg-rose-500/10 text-rose-700 dark:text-rose-300 border-rose-500/30',
+    meaning: 'Funds or admin control are at direct risk. Do not deploy until these are resolved.',
+  },
+] as const;
+
+export type RiskBand = (typeof RISK_BANDS)[number];
+
+export const bandFor = (score: number): RiskBand =>
+  RISK_BANDS.find((b) => score <= b.max) ?? RISK_BANDS[RISK_BANDS.length - 1];
+
+const SECURE_THRESHOLD = 30;
+const clamp = (n: number) => Math.max(0, Math.min(100, n));
+
+export function ScoreStrip({
+  items,
+  active,
+}: {
+  items: { id: string; score: number; label: string; secure: boolean }[];
+  /** The contract currently in focus; highlighted on the scale and explained in words. */
+  active?: { score: number; label: string } | null;
+}) {
   const reduce = useReducedMotion();
   const avg = items.length ? Math.round(items.reduce((n, x) => n + x.score, 0) / items.length) : null;
+  const focus = active ? { ...active, score: clamp(Math.round(active.score)) } : null;
+  const band = focus ? bandFor(focus.score) : null;
+
+  const delta = focus ? focus.score - SECURE_THRESHOLD : 0;
+  const saferThan =
+    focus && items.length > 1
+      ? Math.round((items.filter((x) => x.score > focus.score).length / items.length) * 100)
+      : null;
+
+  if (!focus && items.length === 0) {
+    return (
+      <div className={`h-24 rounded-xl border border-dashed border-slate-300 dark:border-white/15 grid place-items-center text-xs text-slate-500 ${hatch}`}>
+        Run an audit to see where your contract falls on the risk scale
+      </div>
+    );
+  }
 
   return (
     <div>
-      <div className={`relative h-14 rounded-xl bg-slate-50 dark:bg-white/[0.02] border border-slate-200/70 dark:border-white/[0.07] ${hatch}`}>
-        {/* Track line */}
-        <div className="absolute left-3 right-3 top-1/2 -translate-y-1/2 h-1.5 rounded-full bg-slate-200/80 dark:bg-white/10" />
-        {/* Bands: risk zones */}
-        <div aria-hidden className="absolute inset-y-0 left-[70%] right-0 rounded-r-xl bg-accent/[0.06]" />
-        {avg !== null && (
+      {/* Verdict: number, zone, and what it means */}
+      {focus && band && (
+        <div className="mb-5 flex flex-col sm:flex-row sm:items-end gap-3 sm:gap-5">
+          <div className="flex items-baseline gap-1.5 shrink-0">
+            <span className={`text-4xl font-medium tracking-tight tabular-nums leading-none ${band.text}`}>{focus.score}</span>
+            <span className="text-xs text-slate-500">/100 risk</span>
+          </div>
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className={`inline-flex items-center gap-1.5 h-6 px-2 rounded-md border text-[11px] font-semibold ${band.chip}`}>
+                <span className={`w-1.5 h-1.5 rounded-full ${band.bar}`} />
+                {band.label} zone · {band.min}–{band.max}
+              </span>
+              <span className="text-[11px] text-slate-500">
+                {delta > 0
+                  ? `${delta} pts above the secure threshold`
+                  : delta === 0
+                    ? 'Exactly at the secure threshold'
+                    : `${-delta} pts inside the secure zone`}
+                {saferThan !== null && ` · safer than ${saferThan}% of your audits`}
+              </span>
+            </div>
+            <p className="mt-1.5 text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+              <span className="font-medium text-slate-800 dark:text-slate-200">{focus.label}:</span> {band.meaning}
+            </p>
+          </div>
+        </div>
+      )}
+
+      {/* Scale */}
+      <div className="relative pt-9" role="img" aria-label={focus && band ? `${focus.label} scores ${focus.score} of 100, in the ${band.label} risk zone` : 'Risk score distribution'}>
+        {/* Active marker callout */}
+        {focus && band && (
           <motion.div
-            initial={{ left: reduce ? `${avg}%` : '0%', opacity: 0 }}
-            animate={{ left: `${avg}%`, opacity: 1 }}
-            transition={{ duration: 1, delay: 0.4, ease: EASE_OUT }}
-            className="absolute -top-3 -translate-x-1/2 z-10"
+            initial={{ left: reduce ? `${focus.score}%` : '0%', opacity: 0 }}
+            animate={{ left: `${focus.score}%`, opacity: 1 }}
+            transition={{ duration: 1.1, delay: 0.35, ease: EASE_OUT }}
+            className="absolute top-0 z-20 -translate-x-1/2 flex flex-col items-center pointer-events-none"
           >
-            <span className="inline-block px-2 py-0.5 rounded-md bg-slate-900 text-white dark:bg-white dark:text-slate-900 text-[10px] font-semibold whitespace-nowrap shadow-sm">
-              Avg {avg}
+            <span className="px-2 py-0.5 rounded-md bg-slate-900 text-white dark:bg-white dark:text-slate-900 text-[10px] font-semibold whitespace-nowrap shadow-md">
+              This contract · {focus.score}
             </span>
+            <span className="w-0 h-0 border-x-[5px] border-x-transparent border-t-[5px] border-t-slate-900 dark:border-t-white" />
           </motion.div>
         )}
-        {items.map((it, i) => (
-          <motion.span
-            key={it.id}
-            title={`${it.label}: ${it.score}/100`}
-            initial={{ left: reduce ? `${it.score}%` : '0%', opacity: 0 }}
-            animate={{ left: `${it.score}%`, opacity: 1 }}
-            transition={{ duration: 0.9, delay: 0.3 + i * 0.05, ease: EASE_OUT }}
-            className={`absolute top-1/2 w-3.5 h-3.5 -ml-[7px] -translate-y-1/2 rounded-full ring-2 ring-white dark:ring-[#141414] shadow-sm ${it.secure ? 'bg-emerald-500' : 'bg-rose-500'}`}
+
+        <div className="relative h-10">
+          {/* Zone segments, proportional to their range */}
+          <div className="absolute inset-0 flex gap-[3px]">
+            {RISK_BANDS.map((b) => {
+              const isActive = band?.key === b.key;
+              return (
+                <div
+                  key={b.key}
+                  style={{ flexGrow: b.max - b.min + (b.min === 0 ? 0 : 1), flexBasis: 0 }}
+                  className={`relative h-full first:rounded-l-xl last:rounded-r-xl overflow-hidden transition-opacity ${b.soft} ${
+                    band && !isActive ? 'opacity-50' : ''
+                  }`}
+                >
+                  <div className={`absolute inset-x-0 bottom-0 ${isActive ? 'h-1.5' : 'h-1'} ${b.bar}`} />
+                </div>
+              );
+            })}
+          </div>
+
+          {/* Secure threshold */}
+          <div
+            aria-hidden
+            className="absolute -top-1 -bottom-1 w-px border-l border-dashed border-emerald-600/70 dark:border-emerald-400/60 z-10"
+            style={{ left: `${SECURE_THRESHOLD}%` }}
           />
-        ))}
-        {items.length === 0 && (
-          <span className="absolute inset-0 grid place-items-center text-xs text-slate-500">Run an audit to plot scores</span>
-        )}
+
+          {/* Average tick */}
+          {avg !== null && items.length > 1 && (
+            <motion.div
+              initial={{ left: reduce ? `${avg}%` : '0%', opacity: 0 }}
+              animate={{ left: `${avg}%`, opacity: 1 }}
+              transition={{ duration: 1, delay: 0.45, ease: EASE_OUT }}
+              title={`Average across ${items.length} audits: ${avg}/100`}
+              className="absolute inset-y-1 -ml-px w-0.5 rounded-full bg-slate-500/70 dark:bg-slate-300/60 z-10"
+            />
+          )}
+
+          {/* Every audit in scope */}
+          {items.map((it, i) => (
+            <motion.span
+              key={it.id}
+              title={`${it.label}: ${it.score}/100 · ${bandFor(it.score).label}`}
+              initial={{ left: reduce ? `${it.score}%` : '0%', opacity: 0 }}
+              animate={{ left: `${it.score}%`, opacity: 1 }}
+              transition={{ duration: 0.9, delay: 0.3 + i * 0.04, ease: EASE_OUT }}
+              className={`absolute top-1/2 w-2.5 h-2.5 -ml-[5px] -translate-y-1/2 rounded-full ring-2 ring-white dark:ring-[#1a1a1a] opacity-80 z-10 ${bandFor(it.score).bar}`}
+            />
+          ))}
+
+          {/* Focus marker */}
+          {focus && band && (
+            <motion.span
+              initial={{ left: reduce ? `${focus.score}%` : '0%', scale: 0.4, opacity: 0 }}
+              animate={{ left: `${focus.score}%`, scale: 1, opacity: 1 }}
+              transition={{ duration: 1.1, delay: 0.35, ease: EASE_OUT }}
+              className="absolute top-1/2 z-20 -ml-[9px] -mt-[9px] w-[18px] h-[18px] rounded-full bg-white dark:bg-[#141414] ring-[3px] ring-slate-900 dark:ring-white shadow-lg grid place-items-center"
+            >
+              <span className={`w-2 h-2 rounded-full ${band.bar}`} />
+            </motion.span>
+          )}
+        </div>
       </div>
-      <div className="mt-2 flex justify-between font-mono text-[10px] text-slate-500">
-        {[0, 25, 50, 75, 100].map((t) => (
-          <span key={t}>{t}</span>
+
+      {/* Zone labels */}
+      <div className="mt-2 flex gap-[3px]">
+        {RISK_BANDS.map((b) => (
+          <div
+            key={b.key}
+            style={{ flexGrow: b.max - b.min + (b.min === 0 ? 0 : 1), flexBasis: 0 }}
+            className="min-w-0"
+          >
+            <p className={`text-[11px] font-medium truncate ${band?.key === b.key ? b.text : 'text-slate-500'}`}>{b.label}</p>
+            <p className="font-mono text-[10px] text-slate-400">{b.min}–{b.max}</p>
+          </div>
         ))}
+      </div>
+
+      {/* Legend */}
+      <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-[10px] text-slate-500">
+        <span className="inline-flex items-center gap-1.5">
+          <span className="w-3 h-3 rounded-full bg-white dark:bg-[#141414] ring-2 ring-slate-900 dark:ring-white" /> Active contract
+        </span>
+        {items.length > 0 && (
+          <span className="inline-flex items-center gap-1.5">
+            <span className="w-2 h-2 rounded-full bg-slate-400" /> Other audits ({items.length})
+          </span>
+        )}
+        {avg !== null && items.length > 1 && (
+          <span className="inline-flex items-center gap-1.5">
+            <span className="w-0.5 h-3 rounded-full bg-slate-500/70" /> Average {avg}
+          </span>
+        )}
+        <span className="inline-flex items-center gap-1.5">
+          <span className="h-3 border-l border-dashed border-emerald-600" /> Secure threshold (30)
+        </span>
+        <span className="ml-auto">Lower is safer</span>
       </div>
     </div>
   );

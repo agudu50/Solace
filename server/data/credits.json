@@ -2,11 +2,22 @@
   "users": {
     "GA3NOSGPV3YJKWWPG4XAVXFTD23HUZ2MXKNJ5TFWYRAFWVYDXWJH4WYT": {
       "userAddress": "GA3NOSGPV3YJKWWPG4XAVXFTD23HUZ2MXKNJ5TFWYRAFWVYDXWJH4WYT",
-      "availableCredits": 1,
-      "totalPurchased": 3,
+      "availableCredits": 10,
+      "totalPurchased": 12,
       "totalConsumed": 2,
-      "lastPurchaseTimestamp": "2026-11-16T07:46:22.684Z",
+      "lastPurchaseTimestamp": "2026-11-29T23:13:27.872Z",
       "purchases": [
+        {
+          "id": "purch_1795994007872_piqxp",
+          "packageId": 3,
+          "packageName": "Professional",
+          "creditsGranted": 9,
+          "priceXLM": 90,
+          "txHash": "05e019285ab36d1c806fd9150619be9650f3d98ba7fa306886d24546c31661d2",
+          "explorerUrl": "https://stellar.expert/explorer/testnet/tx/05e019285ab36d1c806fd9150619be9650f3d98ba7fa306886d24546c31661d2",
+          "timestamp": "2026-11-29T23:13:27.872Z",
+          "status": "CONFIRMED"
+        },
         {
           "id": "purch_1794815182684_pxkgh",
           "packageId": 1,
@@ -40,6 +51,11 @@
       "userAddress": "GA3NOSGPV3YJKWWPG4XAVXFTD23HUZ2MXKNJ5TFWYRAFWVYDXWJH4WYT",
       "packageId": 1,
       "timestamp": "2026-11-16T07:46:22.684Z"
+    },
+    "05e019285ab36d1c806fd9150619be9650f3d98ba7fa306886d24546c31661d2": {
+      "userAddress": "GA3NOSGPV3YJKWWPG4XAVXFTD23HUZ2MXKNJ5TFWYRAFWVYDXWJH4WYT",
+      "packageId": 3,
+      "timestamp": "2026-11-29T23:13:27.872Z"
     }
   }
 }

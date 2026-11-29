@@ -229,7 +229,15 @@ export async function verifyAndConsumeChallenge({
 
   // 8. Invalidate challenge immediately (single-use constraint)
   if (usePostgres) {
-    await query('UPDATE auth_challenges SET used = true WHERE id = $1', [challengeId]);
+    // Conditional update closes the race where two concurrent verifies of the
+    // same challenge both pass the `used` check above.
+    const consumed = await query(
+      'UPDATE auth_challenges SET used = true WHERE id = $1 AND used = false RETURNING id',
+      [challengeId]
+    );
+    if (consumed.rowCount === 0) {
+      throw new Error('Authentication challenge has already been used (replay attempt rejected)');
+    }
   } else {
     const challenges = readTable('auth_challenges');
     const ch = challenges.find((c) => c.id === challengeId);

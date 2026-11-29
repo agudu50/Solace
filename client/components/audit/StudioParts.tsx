@@ -178,14 +178,12 @@ export function ConsensusTriad({
   models: { name: string; live: boolean; color: string }[];
 }) {
   const reduce = useReducedMotion();
-  // 240×130 box: three models across the top converge on the verdict below.
+  // 240×130 box: the models, evenly spaced across the top, converge on the verdict below.
   const W = 240;
   const H = 130;
-  const pts = [
-    { x: 40, y: 34 },
-    { x: 120, y: 34 },
-    { x: 200, y: 34 },
-  ];
+  const n = Math.max(models.length, 1);
+  const span = n > 3 ? 200 : 160;
+  const pts = models.map((_, i) => ({ x: n === 1 ? W / 2 : (W - span) / 2 + (span * i) / (n - 1), y: 34 }));
   const c = { x: 120, y: 102 };
 
   return (
@@ -247,8 +245,8 @@ export function ConsensusTriad({
             style={{ left: `${(pts[i].x / W) * 100}%`, top: 0 }}
           >
             <span className="block text-[11px] text-slate-700 dark:text-slate-300">{m.name}</span>
-            <span className={`block font-mono text-[9px] uppercase ${m.live ? 'text-emerald-500' : 'text-amber-500'}`}>
-              {m.live ? 'live' : 'preview'}
+            <span className={`block font-mono text-[9px] uppercase ${m.live ? 'text-emerald-500' : 'text-slate-400'}`}>
+              {m.live ? 'live' : 'not run'}
             </span>
           </span>
         ))}

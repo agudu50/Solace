@@ -62,5 +62,77 @@
     "network": "testnet",
     "is_primary": true,
     "verified_at": "2026-11-23T22:30:25.286Z"
+  },
+  {
+    "id": "wa_2bd35d4e61d2255fed80a7fa",
+    "user_id": "usr_606add17f1e18dbf111ba71b67d0e4d6",
+    "wallet_address": "GDMFOKWOB4JOIDQYPM3EYEC624WRXSLIHUSJLNZ5XNZEPGXDEJGJCKMI",
+    "network": "testnet",
+    "is_primary": true,
+    "verified_at": "2026-11-29T20:59:44.668Z"
+  },
+  {
+    "id": "wa_e6e0093d1f426e3197a4d7fd",
+    "user_id": "usr_a03b68f243d6de6eb08ad4aa9c3911b6",
+    "wallet_address": "GCTQDQF24R6AZOELZJ7HN75GH5OAXTA5BI2UTY5P7VEOL4IMJ3Q5Y7VA",
+    "network": "testnet",
+    "is_primary": true,
+    "verified_at": "2026-11-29T20:59:44.677Z"
+  },
+  {
+    "id": "wa_631e6e162e31f1664c318ad5",
+    "user_id": "usr_8661c539ad0e025258fc242dc73fff22",
+    "wallet_address": "GC6V47E5RUSL3TIPXVVT5O7VIT66D3SSONCHOO66KKSP6XVSAUHF6MQT",
+    "network": "testnet",
+    "is_primary": true,
+    "verified_at": "2026-11-29T20:59:44.718Z"
+  },
+  {
+    "id": "wa_f0c912238e0990862c20f6b0",
+    "user_id": "usr_29f8cf629c9c3cacdb57d7944040391a",
+    "wallet_address": "GBH2FHTVEFQXRI3SZTT23YGWBKSYRPLDUSSLKZDE2G65CTZ4ECMWDOE4",
+    "network": "testnet",
+    "is_primary": true,
+    "verified_at": "2026-11-29T21:28:34.136Z"
+  },
+  {
+    "id": "wa_310a7c8a4f0a20239e23f93b",
+    "user_id": "usr_94ea4b9824d513485cebadf2be057323",
+    "wallet_address": "GB2DDO23ANVX2WITMAYN5DOYU5HCICDUHBUNFIVYRKNAHY2COGCQQA4M",
+    "network": "testnet",
+    "is_primary": true,
+    "verified_at": "2026-11-29T21:28:34.147Z"
+  },
+  {
+    "id": "wa_032d22fbe677574a9d419be0",
+    "user_id": "usr_6fd617ea9496d8c89f94ee3d5a45607f",
+    "wallet_address": "GDWOUZYQ5WU6PTDLLMR6NPPOVV4CPADSY3QLG6E3DL6WJ5TA6NEA3RYU",
+    "network": "testnet",
+    "is_primary": true,
+    "verified_at": "2026-11-29T21:28:34.194Z"
+  },
+  {
+    "id": "wa_2fac2baeb3127aed7718bdbc",
+    "user_id": "usr_106a35ede2282ffeb06659f54f304de7",
+    "wallet_address": "GCRSKWJBNG5QIMF4KVZKHCWX7ALJ2E3QBOZBE2Z7AGLF2J5YJ5A3SLTH",
+    "network": "testnet",
+    "is_primary": true,
+    "verified_at": "2026-11-29T21:48:54.479Z"
+  },
+  {
+    "id": "wa_aafaf45995e58d91a1f94dc0",
+    "user_id": "usr_5dcf8be617409d1b3c18c7359c07a183",
+    "wallet_address": "GAZM7QWDUO6MJJVT45EIBWRHNIHM4LNWXKMVCZM5R3IM5Y4LLEACLGNH",
+    "network": "testnet",
+    "is_primary": true,
+    "verified_at": "2026-11-29T21:48:54.486Z"
+  },
+  {
+    "id": "wa_1c11492859922222b8f47e81",
+    "user_id": "usr_86af8d2424e3ccfab68ce5eac321ba91",
+    "wallet_address": "GB5QHSXUGVXXRCAX4YC6ZR2JE2ZM22PN6EDLLFPLPQT2AARABKYGCHER",
+    "network": "testnet",
+    "is_primary": true,
+    "verified_at": "2026-11-29T21:48:54.529Z"
   }
 ]

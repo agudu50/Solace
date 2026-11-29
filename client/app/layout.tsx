@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import React from 'react';
+import dynamic from 'next/dynamic';
 import { Inter, DM_Mono } from 'next/font/google';
 import './globals.css';
 import Navbar from '../components/layout/Navbar';
@@ -9,7 +10,7 @@ import { WalletProvider } from '../context/WalletContext';
 import { ToastProvider } from '../context/ToastContext';
 import NavProgress from '../components/layout/NavProgress';
 import PresenceBeacon from '../components/layout/PresenceBeacon';
-import ReportIssueDialog from '../components/layout/ReportIssueDialog';
+const ReportIssueDialog = dynamic(() => import('../components/layout/ReportIssueDialog'), { ssr: false });
 
 const sans = Inter({ subsets: ['latin'], variable: '--font-sans', display: 'swap' });
 const mono = DM_Mono({ subsets: ['latin'], weight: ['400', '500'], variable: '--font-mono', display: 'swap' });

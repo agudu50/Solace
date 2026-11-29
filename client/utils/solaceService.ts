@@ -924,14 +924,18 @@ export async function loginWalletSession(address: string): Promise<AuthVerifyRes
  */
 export async function authenticateWalletSession(
   address: string,
-  action: 'solace-auth-login' | 'solace-admin-login' = 'solace-auth-login'
+  action: 'solace-auth-login' | 'solace-admin-login' = 'solace-auth-login',
+  options: { skipNetworkCheck?: boolean } = {}
 ): Promise<AuthVerifyResponse> {
-  // 0. Network Check: Ensure Freighter is on Stellar Testnet BEFORE requesting signature
-  const netDetails = await getFreighterNetworkDetails();
-  if (netDetails && !netDetails.isTestnet) {
-    throw new Error(
-      `NETWORK_MISMATCH: Freighter is currently set to ${netDetails.network}. Please switch to Stellar Testnet (Protocol 22) in your Freighter extension.`
-    );
+  // 0. Network Check: Ensure Freighter is on Stellar Testnet BEFORE requesting signature.
+  // Callers that already checked (WalletContext.connect/authenticate) skip the extra extension round-trip.
+  if (!options.skipNetworkCheck) {
+    const netDetails = await getFreighterNetworkDetails();
+    if (netDetails && !netDetails.isTestnet) {
+      throw new Error(
+        `NETWORK_MISMATCH: Freighter is currently set to ${netDetails.network}. Please switch to Stellar Testnet (Protocol 22) in your Freighter extension.`
+      );
+    }
   }
 
   // 1. Request challenge

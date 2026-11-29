@@ -2,6 +2,7 @@
 import React, { useState, useEffect, Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
+import dynamic from 'next/dynamic';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   AlertTriangle,
@@ -25,7 +26,7 @@ import { Chip, Panel, PanelHeader } from '../../components/dashboard/Panel';
 import { ScoreRing } from '../../components/dashboard/Visuals';
 import { Tile, Tray } from '../../components/dashboard/Overview';
 import { Segmented } from '../../components/audit/StudioParts';
-import ReportDeck3D from '../../components/reports/ReportDeck3D';
+const ReportDeck3D = dynamic(() => import('../../components/reports/ReportDeck3D'), { ssr: false });
 import { CountUp, EASE_OUT, SplitWords } from '../../components/landing/motion';
 import { btn } from '../../components/landing/primitives';
 

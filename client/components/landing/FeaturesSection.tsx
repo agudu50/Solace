@@ -79,7 +79,7 @@ const TABS: Tab[] = [
         body: 'Separates persistent, temporary and instance keys and warns when critical state sits in the wrong class.',
       },
     ],
-    cta: { label: 'Open the monitor', href: '/monitor' },
+    cta: { label: 'Check TTL in an audit', href: '/audit' },
     visual: (
       <div className="text-xs">
         <div className="px-4 h-10 flex items-center border-b border-white/10 text-slate-500">ttl.snapshot · ledger 1,284,902</div>

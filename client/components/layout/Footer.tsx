@@ -62,7 +62,7 @@ export default function Footer() {
     setTimeout(() => setCopied(false), 2000);
   };
 
-  // Dedicated minimal app utility footer for all internal pages (/audit, /dashboard, /reports, /monitor, etc.)
+  // Dedicated minimal app utility footer for all internal pages (/audit, /dashboard, /reports, etc.)
   if (pathname !== '/') {
     return (
       <footer className="w-full border-t border-slate-200/80 dark:border-white/10 bg-white/70 dark:bg-[#121212]/80 backdrop-blur-xl py-4 px-4 sm:px-8 text-xs text-slate-500 dark:text-slate-400 transition-colors z-20 relative">
@@ -128,10 +128,6 @@ export default function Footer() {
             <span className="text-slate-300 dark:text-slate-700">•</span>
             <Link href="/reports" className="hover:text-accent transition">
               Reports
-            </Link>
-            <span className="text-slate-300 dark:text-slate-700">•</span>
-            <Link href="/monitor" className="hover:text-accent transition">
-              Monitor
             </Link>
             <span className="text-slate-300 dark:text-slate-700">•</span>
             <button type="button" onClick={() => openReportIssue()} className="hover:text-accent transition cursor-pointer">
@@ -205,12 +201,6 @@ export default function Footer() {
                 <Link href="/reports" className="hover:text-accent transition flex items-center gap-1.5">
                   <FileText className="w-3.5 h-3.5 text-accent" />
                   <span>Verified Ledger Reports</span>
-                </Link>
-              </li>
-              <li>
-                <Link href="/monitor" className="hover:text-accent transition flex items-center gap-1.5">
-                  <Activity className="w-3.5 h-3.5 text-accent" />
-                  <span>Live Storage Rent Monitor</span>
                 </Link>
               </li>
               <li>

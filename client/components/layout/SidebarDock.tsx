@@ -6,7 +6,6 @@ import {
   LayoutDashboard,
   ShieldCheck,
   FileText,
-  Activity,
   Home,
   Terminal,
 } from 'lucide-react';
@@ -33,7 +32,6 @@ export default function SidebarDock({ onOpenAudit }: SidebarDockProps) {
     },
     { label: 'Audit', href: '/audit', icon: ShieldCheck },
     { label: 'Reports', href: '/reports', icon: FileText },
-    { label: 'Monitor', href: '/monitor', icon: Activity },
   ];
 
   return (

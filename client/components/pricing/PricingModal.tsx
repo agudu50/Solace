@@ -1,17 +1,7 @@
 'use client';
-import React, { useState, useEffect } from 'react';
-import {
-  ShieldCheck,
-  CheckCircle2,
-  X,
-  Zap,
-  Layers,
-  Coins,
-  ExternalLink,
-  AlertCircle,
-  Clock,
-  Sparkles,
-} from 'lucide-react';
+import React, { useState, useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
+import { CheckCircle2, X, Zap, Coins, ExternalLink, AlertCircle, Infinity as InfinityIcon, Loader2, Check } from 'lucide-react';
 import {
   AuditPackage,
   PREPAID_PACKAGES,
@@ -29,15 +19,21 @@ interface PricingModalProps {
   onPurchaseSuccess?: (receipt: CreditPurchaseReceipt) => void;
 }
 
+const POPULAR_ID = 2;
+
 export default function PricingModal({ isOpen, onClose, onPurchaseSuccess }: PricingModalProps) {
   const { walletKey, network, connect } = useWallet();
   const [packages, setPackages] = useState<AuditPackage[]>(PREPAID_PACKAGES);
-  const [selectedPkgId, setSelectedPkgId] = useState<number>(2); // Default to Growth (60 XLM)
-  const [purchasing, setPurchasing] = useState<boolean>(false);
-  const [purchaseStep, setPurchaseStep] = useState<string>('');
-  const [error, setError] = useState<string>('');
+  const [selectedPkgId, setSelectedPkgId] = useState<number>(POPULAR_ID);
+  const [purchasing, setPurchasing] = useState(false);
+  const [purchaseStep, setPurchaseStep] = useState('');
+  const [error, setError] = useState('');
   const [successReceipt, setSuccessReceipt] = useState<CreditPurchaseReceipt | null>(null);
   const [creditBalance, setCreditBalance] = useState<UserCreditBalance | null>(null);
+  const [mounted, setMounted] = useState(false);
+  const dialogRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => setMounted(true), []);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -49,235 +45,255 @@ export default function PricingModal({ isOpen, onClose, onPurchaseSuccess }: Pri
     fetchUserCreditBalance(walletKey).then(setCreditBalance);
   }, [isOpen, walletKey]);
 
-  if (!isOpen) return null;
+  // Lock page scroll, close on Escape, move focus into the dialog.
+  useEffect(() => {
+    if (!isOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !purchasing) onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    dialogRef.current?.focus();
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [isOpen, onClose, purchasing]);
 
-  const handlePurchase = async (pkgId: number) => {
+  if (!isOpen || !mounted) return null;
+
+  const selected = packages.find((p) => p.id === selectedPkgId) || packages[0];
+
+  const handlePurchase = async () => {
+    if (!selected) return;
     setError('');
     setSuccessReceipt(null);
 
     let activeWallet = walletKey;
     if (!activeWallet) {
       try {
-        setPurchaseStep('Connecting Freighter Wallet...');
+        setPurchasing(true);
+        setPurchaseStep('Connecting Freighter…');
         activeWallet = await connect();
       } catch (err: any) {
         setError(err?.message || 'Wallet connection was cancelled.');
         setPurchaseStep('');
+        setPurchasing(false);
         return;
       }
       if (!activeWallet) {
         setPurchaseStep('');
+        setPurchasing(false);
         return;
       }
     }
 
-    const pkg = packages.find((p) => p.id === pkgId) || packages[0];
     setPurchasing(true);
-    setPurchaseStep(`Prompting Freighter to authorize ${pkg.priceXLM} XLM for ${pkg.credits} audit credits...`);
+    setPurchaseStep(`Approve ${selected.priceXLM} XLM in Freighter…`);
 
     try {
-      const receipt = await purchaseCreditPackage(activeWallet, pkg.id, network);
+      const receipt = await purchaseCreditPackage(activeWallet, selected.id, network);
       setSuccessReceipt(receipt);
       setCreditBalance(receipt.creditBalance);
-      setPurchaseStep('');
-      if (onPurchaseSuccess) {
-        onPurchaseSuccess(receipt);
-      }
+      onPurchaseSuccess?.(receipt);
     } catch (err: any) {
       console.error('Purchase failed:', err);
       setError(err?.message || 'Transaction was declined or failed on Stellar.');
-      setPurchaseStep('');
     } finally {
+      setPurchaseStep('');
       setPurchasing(false);
     }
   };
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-md overflow-y-auto">
-      <div className="relative w-full max-w-4xl bg-white dark:bg-[#161616] border border-slate-200 dark:border-slate-800 rounded-3xl shadow-2xl overflow-hidden my-8">
-        {/* Header Bar */}
-        <div className="flex items-center justify-between px-6 py-4 border-b border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-900/50">
-          <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-xl bg-accent-subtle text-accent border border-accent/20 flex items-center justify-center font-bold">
-              <Coins className="w-4 h-4 text-accent" />
-            </div>
-            <div>
-              <h3 className="text-base font-black text-slate-900 dark:text-white leading-tight">
-                Prepaid Soroban Audit Bundles
-              </h3>
-              <p className="text-xs text-slate-500 font-medium">
-                Upfront XLM prepaid credits • Credits never expire • Use at your own pace
+  const balance = walletKey && creditBalance ? creditBalance.availableCredits : null;
+
+  return createPortal(
+    <div
+      className="fixed inset-0 z-[120] flex items-end sm:items-center justify-center sm:p-4 bg-slate-950/60 backdrop-blur-sm animate-in fade-in duration-200"
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget && !purchasing) onClose();
+      }}
+    >
+      <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="pricing-title"
+        tabIndex={-1}
+        className="relative w-full sm:max-w-4xl max-h-[92vh] sm:max-h-[88vh] flex flex-col bg-white dark:bg-[#161616] border border-slate-200 dark:border-white/10 rounded-t-3xl sm:rounded-3xl shadow-2xl shadow-black/30 outline-none overflow-hidden"
+      >
+        {/* Header */}
+        <div className="flex items-start justify-between gap-4 px-5 sm:px-7 pt-5 sm:pt-6 pb-4">
+          <div className="flex items-start gap-3 min-w-0">
+            <span className="grid place-items-center w-10 h-10 rounded-xl bg-accent text-slate-950 shrink-0">
+              <Coins className="w-5 h-5" />
+            </span>
+            <div className="min-w-0">
+              <h2 id="pricing-title" className="text-lg sm:text-xl font-semibold tracking-tight text-slate-900 dark:text-white">
+                Buy audit credits
+              </h2>
+              <p className="mt-0.5 text-[13px] text-slate-500 dark:text-slate-400">
+                One credit runs one full contract audit. Credits never expire.
               </p>
             </div>
           </div>
-
-          <button
-            type="button"
-            onClick={onClose}
-            className="w-8 h-8 rounded-full bg-slate-200/60 dark:bg-slate-800 text-slate-500 hover:text-slate-900 dark:hover:text-white flex items-center justify-center transition cursor-pointer"
-            aria-label="Close dialog"
-          >
-            <X className="w-4 h-4" />
-          </button>
+          <div className="flex items-center gap-2 shrink-0">
+            {balance !== null && (
+              <span className="hidden sm:inline-flex items-center gap-1.5 h-8 px-3 rounded-full border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/[0.04] text-xs text-slate-600 dark:text-slate-300">
+                Balance
+                <span className="font-semibold tabular-nums text-slate-900 dark:text-white">
+                  {balance} {balance === 1 ? 'credit' : 'credits'}
+                </span>
+              </span>
+            )}
+            <button
+              type="button"
+              onClick={onClose}
+              disabled={purchasing}
+              className="grid place-items-center w-9 h-9 rounded-full text-slate-500 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-white/10 transition cursor-pointer disabled:opacity-40"
+              aria-label="Close"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
         </div>
 
-        <div className="p-6 sm:p-8 max-h-[80vh] overflow-y-auto">
-          {/* Informational Callout: Non-Expiring Model */}
-          <div className="mb-6 p-4 rounded-2xl bg-accent-subtle border border-accent/25 flex items-start gap-3">
-            <Clock className="w-5 h-5 text-accent shrink-0 mt-0.5" />
-            <div className="text-xs">
-              <span className="font-bold text-accent block text-sm mb-0.5">
-                Prepaid Bundles, Not Recurring Subscriptions
-              </span>
-              <p className="text-slate-600 dark:text-slate-300 font-medium leading-relaxed">
-                Purchased audit credits <strong>never expire</strong> at the end of the month or due to inactivity. Every package adds directly to your available balance. Perform audits anytime you deploy or update a smart contract.
-              </p>
-              {walletKey && creditBalance && (
-                <div className="mt-2 pt-2 border-t border-accent/20 flex items-center gap-3 font-mono">
-                  <span className="text-slate-600 dark:text-slate-300">
-                    Your Current Available Balance:
-                  </span>
-                  <span className="font-black text-accent text-sm">
-                    {creditBalance.availableCredits} {creditBalance.availableCredits === 1 ? 'Credit' : 'Credits'}
-                  </span>
-                </div>
-              )}
-            </div>
-          </div>
+        {/* Body */}
+        <div className="flex-1 overflow-y-auto px-5 sm:px-7 pb-5">
+          {balance !== null && (
+            <p className="sm:hidden mb-4 text-xs text-slate-600 dark:text-slate-300">
+              Current balance: <span className="font-semibold text-slate-900 dark:text-white">{balance} {balance === 1 ? 'credit' : 'credits'}</span>
+            </p>
+          )}
 
-          {/* Success Banner */}
           {successReceipt && (
-            <div className="mb-6 p-4 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-800 dark:text-emerald-300 text-xs flex items-start gap-3">
-              <CheckCircle2 className="w-5 h-5 text-emerald-500 shrink-0 mt-0.5" />
-              <div className="flex-1">
-                <span className="font-bold text-sm block text-emerald-700 dark:text-emerald-300 mb-0.5">
-                  Package Purchased Successfully!
-                </span>
-                <p className="font-medium">
-                  {successReceipt.creditsGranted} audit credits have been permanently credited to your wallet balance.
+            <div role="status" className="mb-5 p-4 rounded-2xl bg-emerald-50 dark:bg-emerald-500/10 border border-emerald-200 dark:border-emerald-500/30 flex items-start gap-3">
+              <CheckCircle2 className="w-5 h-5 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
+              <div className="flex-1 min-w-0 text-sm">
+                <p className="font-semibold text-emerald-800 dark:text-emerald-200">
+                  {successReceipt.creditsGranted} credits added to your balance
                 </p>
-                <div className="mt-2 flex flex-wrap items-center gap-3 font-mono text-[11px]">
-                  <span>Tx: {successReceipt.transactionHash.slice(0, 16)}...</span>
+                <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-emerald-700 dark:text-emerald-300/90">
+                  <span className="font-mono">Tx {successReceipt.transactionHash.slice(0, 12)}…</span>
                   <a
                     href={successReceipt.explorerUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="text-emerald-600 dark:text-emerald-400 font-bold underline flex items-center gap-1"
+                    className="inline-flex items-center gap-1 font-semibold underline underline-offset-2"
                   >
-                    <span>Inspect on Stellar Expert</span>
-                    <ExternalLink className="w-3 h-3" />
+                    View on Stellar Expert <ExternalLink className="w-3 h-3" />
                   </a>
                 </div>
               </div>
             </div>
           )}
 
-          {/* Error Banner */}
           {error && (
-            <div className="mb-6 p-4 rounded-2xl bg-red-500/10 border border-red-500/25 text-red-700 dark:text-red-300 text-xs flex items-center gap-2">
-              <AlertCircle className="w-4 h-4 shrink-0 text-red-500" />
-              <span>{error}</span>
+            <div role="alert" className="mb-5 p-4 rounded-2xl bg-red-50 dark:bg-red-500/10 border border-red-200 dark:border-red-500/30 text-sm text-red-700 dark:text-red-300 flex items-start gap-2.5">
+              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-red-500" />
+              <span className="break-words">{error}</span>
             </div>
           )}
 
-          {/* 3 Packages Grid */}
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-5 mb-6">
+          {/* Packages */}
+          <div role="radiogroup" aria-label="Credit packages" className="grid grid-cols-1 md:grid-cols-3 gap-3 sm:gap-4 pt-3">
             {packages.map((pkg) => {
               const isSelected = selectedPkgId === pkg.id;
-              const isPopular = pkg.id === 2;
-
+              const isPopular = pkg.id === POPULAR_ID;
               return (
-                <div
+                <button
                   key={pkg.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={isSelected}
+                  disabled={purchasing}
                   onClick={() => setSelectedPkgId(pkg.id)}
-                  className={`relative p-5 sm:p-6 rounded-3xl border transition-all cursor-pointer flex flex-col justify-between ${
+                  className={`relative text-left p-5 rounded-2xl border-2 transition-all cursor-pointer disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-accent/40 ${
                     isSelected
-                      ? 'border-accent shadow-xl shadow-accent/10 bg-accent/5 dark:bg-accent/10 ring-2 ring-accent'
-                      : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0e0e0e] hover:border-slate-300 dark:hover:border-slate-700'
+                      ? 'border-slate-900 dark:border-white bg-white dark:bg-white/[0.04] shadow-lg shadow-slate-900/5'
+                      : 'border-slate-200 dark:border-white/10 bg-slate-50/60 dark:bg-transparent hover:border-slate-300 dark:hover:border-white/25'
                   }`}
                 >
                   {isPopular && (
-                    <span className="absolute -top-3 left-1/2 -translate-x-1/2 px-3 py-0.5 rounded-full bg-accent text-slate-950 text-[10px] font-black uppercase tracking-wider shadow-xs">
-                      {pkg.badge}
+                    <span className="absolute -top-2.5 left-5 px-2 py-0.5 rounded-full bg-accent text-slate-950 text-[10px] font-bold uppercase tracking-wider">
+                      {pkg.badge || 'Best value'}
                     </span>
                   )}
 
-                  <div>
-                    <div className="flex items-center justify-between mb-3">
-                      <span className="text-sm font-black text-slate-900 dark:text-white">
-                        {pkg.name}
-                      </span>
-                      <span className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-[11px] font-mono text-slate-600 dark:text-slate-300 font-bold">
-                        {pkg.credits} Audits
-                      </span>
-                    </div>
-
-                    <div className="mb-4">
-                      <div className="flex items-baseline gap-1">
-                        <span className="text-3xl font-black text-slate-900 dark:text-white font-mono">
-                          {pkg.priceXLM}
-                        </span>
-                        <span className="text-sm font-bold text-accent font-mono">XLM</span>
-                      </div>
-                      <span className="text-[11px] text-slate-500 font-medium block mt-0.5">
-                        Effective: {pkg.pricePerAuditXLM} XLM / smart contract audit
-                      </span>
-                    </div>
-
-                    <p className="text-xs text-slate-600 dark:text-slate-400 font-medium leading-relaxed mb-4">
-                      {pkg.description}
-                    </p>
-
-                    <div className="space-y-2 pt-3 border-t border-slate-200/80 dark:border-slate-800/80 mb-6 text-xs text-slate-600 dark:text-slate-300">
-                      {pkg.features.map((feat, fIdx) => (
-                        <div key={fIdx} className="flex items-start gap-2">
-                          <CheckCircle2 className="w-3.5 h-3.5 text-accent shrink-0 mt-0.5" />
-                          <span>{feat}</span>
-                        </div>
-                      ))}
-                    </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-sm font-semibold text-slate-900 dark:text-white">{pkg.name}</span>
+                    <span
+                      aria-hidden
+                      className={`grid place-items-center w-5 h-5 rounded-full border-2 transition ${
+                        isSelected ? 'border-slate-900 bg-slate-900 dark:border-white dark:bg-white' : 'border-slate-300 dark:border-white/25'
+                      }`}
+                    >
+                      {isSelected && <Check className="w-3 h-3 text-white dark:text-slate-900" strokeWidth={3} />}
+                    </span>
                   </div>
 
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      handlePurchase(pkg.id);
-                    }}
-                    disabled={purchasing}
-                    className={`w-full py-2.5 px-4 rounded-xl text-xs font-bold transition flex items-center justify-center gap-2 cursor-pointer shadow-xs disabled:opacity-50 ${
-                      isSelected
-                        ? 'bg-accent hover:bg-accent-hover text-white shadow-md shadow-accent/20'
-                        : 'bg-slate-900 dark:bg-white text-white dark:text-slate-900 hover:bg-slate-800 dark:hover:bg-slate-100'
-                    }`}
-                  >
-                    <Zap className="w-3.5 h-3.5" />
-                    <span>
-                      {purchasing && selectedPkgId === pkg.id
-                        ? 'Confirming with Freighter...'
-                        : `Purchase ${pkg.name} (${pkg.priceXLM} XLM)`}
-                    </span>
-                  </button>
-                </div>
+                  <div className="mt-4 flex items-baseline gap-1.5">
+                    <span className="text-4xl font-semibold tracking-tight tabular-nums text-slate-900 dark:text-white">{pkg.priceXLM}</span>
+                    <span className="text-sm font-semibold text-slate-500 dark:text-slate-400">XLM</span>
+                  </div>
+                  <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                    <span className="font-semibold text-slate-800 dark:text-slate-200">{pkg.credits} audits</span> · {pkg.pricePerAuditXLM} XLM each
+                  </p>
+
+                  <p className="mt-3 text-xs text-slate-600 dark:text-slate-400 leading-relaxed">{pkg.description}</p>
+
+                  <ul className="mt-4 pt-4 border-t border-slate-200 dark:border-white/10 space-y-2">
+                    {pkg.features.map((feat, i) => (
+                      <li key={i} className="flex items-start gap-2 text-xs text-slate-700 dark:text-slate-300">
+                        <CheckCircle2 className="w-3.5 h-3.5 shrink-0 mt-0.5 text-emerald-600 dark:text-emerald-400" />
+                        <span>{feat}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </button>
               );
             })}
           </div>
 
-          {/* Active progress indicator */}
-          {purchasing && (
-            <div className="p-3.5 rounded-2xl bg-slate-100 dark:bg-slate-900 text-xs text-slate-600 dark:text-slate-300 font-mono flex items-center gap-2">
-              <span className="w-2 h-2 rounded-full bg-accent animate-ping" />
-              <span>{purchaseStep}</span>
-            </div>
-          )}
+          <p className="mt-5 flex items-start gap-2 text-xs text-slate-500 dark:text-slate-400">
+            <InfinityIcon className="w-4 h-4 shrink-0 text-slate-400" />
+            Prepaid bundles, not a subscription. Unused credits roll over forever and you&apos;re never charged automatically.
+          </p>
+        </div>
 
-          {/* Footer note */}
-          <div className="pt-4 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between text-[11px] text-slate-500 font-medium">
-            <span>Stellar Protocol 22 Standard • Verified On-Chain Contract CAC2TV...NPN2</span>
-            <span>Zero Lock-in • Credits roll over indefinitely</span>
+        {/* Sticky checkout bar */}
+        <div className="border-t border-slate-200 dark:border-white/10 bg-slate-50/90 dark:bg-[#121212] px-5 sm:px-7 py-4 flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-6">
+          <div className="min-w-0 flex-1" aria-live="polite">
+            {purchasing && purchaseStep ? (
+              <p className="flex items-center gap-2 text-sm text-slate-700 dark:text-slate-200">
+                <Loader2 className="w-4 h-4 animate-spin text-slate-500" />
+                {purchaseStep}
+              </p>
+            ) : selected ? (
+              <>
+                <p className="text-sm text-slate-900 dark:text-white">
+                  <span className="font-semibold">{selected.name}</span> · {selected.credits} audit credits
+                </p>
+                <p className="text-xs text-slate-500">
+                  Paid in XLM on Stellar {network === 'mainnet' ? 'Mainnet' : 'Testnet'} via Freighter
+                  {balance !== null && ` · balance after: ${balance + selected.credits}`}
+                </p>
+              </>
+            ) : null}
           </div>
+          <button
+            type="button"
+            onClick={handlePurchase}
+            disabled={purchasing || !selected}
+            className="h-12 px-6 rounded-xl bg-accent hover:bg-accent-hover text-slate-950 text-sm font-semibold inline-flex items-center justify-center gap-2 shadow-md shadow-accent/30 transition enabled:hover:-translate-y-px enabled:active:translate-y-0 disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-accent/40"
+          >
+            {purchasing ? <Loader2 className="w-4 h-4 animate-spin" /> : <Zap className="w-4 h-4" />}
+            {purchasing ? 'Processing…' : walletKey ? `Pay ${selected?.priceXLM ?? ''} XLM` : 'Connect wallet & pay'}
+          </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }

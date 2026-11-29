@@ -97,6 +97,13 @@ export function WalletProvider({
         setSessionLoading(false);
         return;
       }
+
+      // Immediately hydrate the cached wallet key while /api/auth/me verifies the session
+      // so refreshing on authenticated pages does not flash "Log in / Connect wallet".
+      const cachedWallet = localStorage.getItem('solace_connected_wallet');
+      if (cachedWallet && /^G[A-Z0-9]{55}$/.test(cachedWallet)) {
+        setWalletKeyState(cachedWallet);
+      }
     }
 
     fetchCurrentUserSession().then((authenticatedUser) => {
@@ -258,7 +265,7 @@ export function WalletProvider({
       }
 
       // 3. Cryptographically authenticate via challenge signature
-      const authRes = await authenticateWalletSession(key, action);
+      const authRes = await authenticateWalletSession(key, action, { skipNetworkCheck: true });
       if (!authRes || !authRes.success || !authRes.user) {
         throw new Error('Authentication signature verification failed.');
       }
@@ -308,6 +315,10 @@ export function WalletProvider({
    */
   const connect = async (): Promise<string> => {
     setConnecting(true);
+    // Warm the dashboard route while the user is busy in Freighter, so the
+    // redirect after a successful sign-in doesn't wait on loading the page.
+    const fromEntryPage = typeof window !== 'undefined' && ENTRY_PATHS.has(window.location.pathname);
+    if (fromEntryPage) router.prefetch('/dashboard');
     try {
       // 1. Network Guard: Check network FIRST
       const netInfo = await getFreighterNetworkDetails();
@@ -325,7 +336,7 @@ export function WalletProvider({
       }
 
       // 3. Establish cryptographically verified session on backend
-      const authRes = await authenticateWalletSession(key, 'solace-auth-login');
+      const authRes = await authenticateWalletSession(key, 'solace-auth-login', { skipNetworkCheck: true });
       if (!authRes || !authRes.success || !authRes.user) {
         throw new Error('Wallet authentication failed.');
       }
@@ -343,15 +354,14 @@ export function WalletProvider({
       setShowNetworkModal(false);
 
       if (typeof window !== 'undefined') {
+        // Send users who connect from an entry page (landing, login, signup) to their dashboard
+        // first, then notify listeners. Connecting from inside the app (e.g. /audit) keeps them in place.
+        if (fromEntryPage && ENTRY_PATHS.has(window.location.pathname)) {
+          router.push('/dashboard');
+        }
         window.dispatchEvent(
           new CustomEvent('solace-wallet-updated', { detail: { walletKey: key, user: authUser } })
         );
-
-        // Send users who connect from an entry page (landing, login, signup) to their dashboard.
-        // Connecting from inside the app (e.g. /audit) keeps them where they are.
-        if (ENTRY_PATHS.has(window.location.pathname)) {
-          router.push('/dashboard');
-        }
       }
 
       return key;

@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { authenticate } from '../middleware/authMiddleware.js';
 import { createIssue } from '../services/issueService.js';
-import { recordHeartbeat } from '../services/telemetryService.js';
+import { getCommunityStats, recordHeartbeat } from '../services/telemetryService.js';
 
 const router = Router();
 
@@ -11,12 +11,25 @@ const router = Router();
 
 /**
  * Presence heartbeat from an open tab.
- * POST /api/presence  { visitorId, path }
+ * POST /api/presence  { visitorId, clientId, path }
  */
 router.post('/presence', authenticate, (req, res) => {
-  const { visitorId, path } = req.body || {};
-  recordHeartbeat(visitorId, { path, user: req.user });
+  const { visitorId, clientId, path } = req.body || {};
+  recordHeartbeat(visitorId, { path, user: req.user, clientId });
   res.status(204).end();
+});
+
+/**
+ * Public community & traffic stats for the landing page.
+ * GET /api/community-stats
+ */
+router.get('/community-stats', async (_req, res) => {
+  try {
+    const stats = await getCommunityStats();
+    res.json({ success: true, ...stats });
+  } catch (err) {
+    res.status(500).json({ success: false, error: 'Could not load community stats.' });
+  }
 });
 
 // Tiny in-memory limiter for public reports: 5 per IP per 10 minutes.

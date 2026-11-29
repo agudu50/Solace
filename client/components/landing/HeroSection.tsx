@@ -16,9 +16,9 @@ const METRICS = [
 ];
 
 const fade = (delay = 0) => ({
-  initial: { opacity: 0, y: 12, filter: 'blur(6px)' },
-  animate: { opacity: 1, y: 0, filter: 'blur(0px)' },
-  transition: { duration: 0.8, delay, ease: EASE_OUT },
+  initial: false as const,
+  animate: { opacity: 1, y: 0 },
+  transition: { duration: 0.25, delay, ease: EASE_OUT },
 });
 
 export default function HeroSection() {
@@ -59,14 +59,14 @@ export default function HeroSection() {
           </h1>
 
           <motion.p
-            {...fade(0.45)}
+            {...fade(0.12)}
             className="mt-6 text-lg sm:text-xl text-slate-600 dark:text-slate-400 leading-relaxed max-w-2xl"
           >
             A team of analysis agents catches authorization gaps, storage-rent eviction and host panics in
             your Stellar contracts, then anchors a verifiable audit record to the ledger.
           </motion.p>
 
-          <motion.div {...fade(0.55)} className="mt-9 flex flex-wrap items-center justify-center gap-3">
+          <motion.div {...fade(0.18)} className="mt-9 flex flex-wrap items-center justify-center gap-3">
             <a href="#audit" className={`${btn.primary} group`}>
               Audit a contract
               <ArrowRight className="w-4 h-4 transition-transform duration-200 group-hover:translate-x-0.5" />
@@ -140,9 +140,9 @@ function HeroStage() {
   return (
     <motion.div
       ref={stageRef}
-      initial={{ opacity: 0, y: 40 }}
+      initial={false}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 1.1, delay: 0.5, ease: EASE_OUT }}
+      transition={{ duration: 0.35, ease: EASE_OUT }}
       className="relative mt-14 sm:mt-20 [perspective:1800px]"
     >
       {/* Horizon glow + receding floor grid */}
@@ -167,13 +167,13 @@ function HeroStage() {
           <AuditStage />
         </div>
 
-        <FloatingCard x={x} y={y} z={110} depth={22} className="-left-44 top-10" delay={1.1} bob={0} active={onScreen}>
+        <FloatingCard x={x} y={y} z={110} depth={22} className="-left-44 top-10" delay={0.1} bob={0} active={onScreen}>
           <AgentCard />
         </FloatingCard>
-        <FloatingCard x={x} y={y} z={150} depth={32} className="-right-48 top-[38%]" delay={1.3} bob={1.2} active={onScreen}>
+        <FloatingCard x={x} y={y} z={150} depth={32} className="-right-48 top-[38%]" delay={0.2} bob={1.2} active={onScreen}>
           <PatchCard />
         </FloatingCard>
-        <FloatingCard x={x} y={y} z={80} depth={16} className="-left-36 bottom-6" delay={1.5} bob={2.1} active={onScreen}>
+        <FloatingCard x={x} y={y} z={80} depth={16} className="-left-36 bottom-6" delay={0.3} bob={2.1} active={onScreen}>
           <AnchorCard />
         </FloatingCard>
       </motion.div>
@@ -212,11 +212,11 @@ function FloatingCard({
       style={{ x: px, y: py, transformStyle: 'preserve-3d' }}
     >
       <motion.div
-        initial={{ opacity: 0, scale: 0.9, filter: 'blur(8px)' }}
+        initial={false}
         animate={
           reduce || !active
-            ? { opacity: 1, scale: 1, filter: 'blur(0px)', y: 0 }
-            : { opacity: 1, scale: 1, filter: 'blur(0px)', y: [0, -8, 0] }
+            ? { opacity: 1, scale: 1, y: 0 }
+            : { opacity: 1, scale: 1, y: [0, -8, 0] }
         }
         transition={{
           opacity: { duration: 0.8, delay, ease: EASE_OUT },

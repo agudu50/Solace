@@ -8,16 +8,41 @@
  * scale the API to several instances).
  */
 
+import { usePostgres, query, readTable, writeTable } from '../db/db.js';
+
 const PRESENCE_TTL_MS = 75 * 1000; // client beats every 30s; allow one missed beat
 const WINDOW_MS = 15 * 60 * 1000;
 const MAX_SAMPLES = 20000;
 
 /** visitorId -> { lastSeen, path, wallet, email, role, firstSeen } */
 const visitors = new Map();
+/** In-memory cache of unique visitor IDs already persisted to DB */
+const knownVisitorIds = new Set();
 /** ring of { t, ms, status, route } */
 const samples = [];
 
-export function recordHeartbeat(visitorId, { path, user }) {
+async function persistUniqueVisitor(id) {
+  if (!id || typeof id !== 'string' || id.length > 64 || knownVisitorIds.has(id)) return;
+  knownVisitorIds.add(id);
+  try {
+    if (usePostgres) {
+      await query(
+        `INSERT INTO site_visitors (visitor_id) VALUES ($1) ON CONFLICT (visitor_id) DO NOTHING`,
+        [id]
+      );
+    } else {
+      const rows = readTable('site_visitors');
+      if (!rows.some((r) => r.visitor_id === id)) {
+        rows.push({ visitor_id: id, first_seen: new Date().toISOString() });
+        writeTable('site_visitors', rows);
+      }
+    }
+  } catch (_) {
+    // Best-effort visitor persistence
+  }
+}
+
+export function recordHeartbeat(visitorId, { path, user, clientId }) {
   if (!visitorId || typeof visitorId !== 'string' || visitorId.length > 64) return;
   const now = Date.now();
   const prev = visitors.get(visitorId);
@@ -29,6 +54,35 @@ export function recordHeartbeat(visitorId, { path, user }) {
     email: user?.email || null,
     role: user?.role || null,
   });
+  persistUniqueVisitor(clientId || visitorId);
+}
+
+export async function getCommunityStats() {
+  const presence = getPresence();
+  let totalVisitors = knownVisitorIds.size;
+  let members = 0;
+
+  try {
+    if (usePostgres) {
+      const [vRes, uRes] = await Promise.all([
+        query('SELECT COUNT(*)::int AS cnt FROM site_visitors'),
+        query('SELECT COUNT(*)::int AS cnt FROM users'),
+      ]);
+      totalVisitors = vRes.rows?.[0]?.cnt ?? totalVisitors;
+      members = uRes.rows?.[0]?.cnt ?? 0;
+    } else {
+      const siteVisitors = readTable('site_visitors');
+      const users = readTable('users');
+      totalVisitors = Math.max(siteVisitors.length, knownVisitorIds.size);
+      members = users.length;
+    }
+  } catch (_) {}
+
+  return {
+    visitors: Math.max(totalVisitors, presence.online),
+    members,
+    online: presence.online,
+  };
 }
 
 export function getPresence() {

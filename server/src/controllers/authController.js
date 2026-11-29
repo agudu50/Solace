@@ -89,7 +89,13 @@ export async function verifyChallengeHandler(req, res) {
       });
     }
 
-    // 1. Verify cryptographic signature on challenge
+    // 1 + 2. Verify the signature and look up the user concurrently. Each DB
+    // round-trip to Neon costs ~250ms, so running the read-only user lookup
+    // alongside verification shortens sign-in noticeably. The user record is
+    // only acted on after verification succeeds.
+    const userLookup = findUserByWallet(normalized);
+    userLookup.catch(() => {}); // verification may throw first; avoid an unhandled rejection
+
     const verification = await verifyAndConsumeChallenge({
       challengeId,
       address: normalized,
@@ -97,8 +103,7 @@ export async function verifyChallengeHandler(req, res) {
       expectedAction: action || null,
     });
 
-    // 2. Lookup user in Neon PostgreSQL / DB
-    let user = await findUserByWallet(normalized);
+    let user = await userLookup;
 
     // If attempting administrator login:
     if (verification.action === 'solace-admin-login') {
@@ -112,6 +117,7 @@ export async function verifyChallengeHandler(req, res) {
     }
 
     // If new user, register as ordinary user ('user' role)
+    let isReturningUser = false;
     if (!user) {
       user = await createUser(normalized, 'user');
       console.log(`[Auth] Registered new wallet user: ${normalized} [role: user]`);
@@ -123,16 +129,19 @@ export async function verifyChallengeHandler(req, res) {
           code: 'ACCOUNT_SUSPENDED',
         });
       }
-      await recordLogin(normalized);
+      isReturningUser = true;
     }
 
-    // 3. Establish secure session
+    // 3. Establish secure session (in parallel with the last-login timestamp write)
     const metadata = {
       ip: req.ip || req.headers['x-forwarded-for'] || req.socket.remoteAddress,
       userAgent: req.headers['user-agent'],
     };
 
-    const session = await createSession(user, metadata);
+    const [session] = await Promise.all([
+      createSession(user, metadata),
+      isReturningUser ? recordLogin(normalized) : null,
+    ]);
 
     // 4. Set secure HTTP-only cookie
     const isProd = process.env.NODE_ENV === 'production';

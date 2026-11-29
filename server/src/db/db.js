@@ -258,6 +258,12 @@ async function createTablesPostgres() {
       last_seen_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
 
+    CREATE TABLE IF NOT EXISTS site_visitors (
+      visitor_id VARCHAR(64) PRIMARY KEY,
+      first_seen TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      last_seen TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+
     -- Create performance indexes
     CREATE INDEX IF NOT EXISTS idx_issues_status ON issues(status);
     CREATE INDEX IF NOT EXISTS idx_issues_fingerprint ON issues(fingerprint);

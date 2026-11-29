@@ -31,10 +31,10 @@ export function Reveal({
   return (
     <Comp
       className={className}
-      initial={{ opacity: 0, y: 14 }}
+      initial={{ opacity: 0, y: 10 }}
       whileInView={{ opacity: 1, y: 0 }}
-      viewport={{ once: true, margin: '-60px' }}
-      transition={{ duration: 0.7, delay, ease: EASE_OUT }}
+      viewport={{ once: true, margin: '-40px' }}
+      transition={{ duration: 0.35, delay, ease: EASE_OUT }}
     >
       {children}
     </Comp>
@@ -105,7 +105,7 @@ export function SplitWords({
   text,
   className = '',
   delay = 0,
-  stagger = 0.06,
+  stagger = 0.025,
   inView = false,
 }: {
   text: string;
@@ -118,14 +118,14 @@ export function SplitWords({
   const reduce = useReducedMotion();
   const words = text.split(' ');
   const trigger = inView
-    ? { whileInView: 'show', viewport: { once: true, margin: '-60px' } }
+    ? { whileInView: 'show', viewport: { once: true, margin: '-40px' } }
     : { animate: 'show' };
   return (
     // The words are the real text (read and copied once). A separate sr-only
     // copy would duplicate the sentence whenever someone selects and copies it.
     <span className={className}>
       <motion.span
-        initial={reduce ? false : 'hidden'}
+        initial={reduce || !inView ? false : 'hidden'}
         {...trigger}
         variants={{ show: { transition: { staggerChildren: stagger, delayChildren: delay } } }}
         className="inline"
@@ -135,8 +135,8 @@ export function SplitWords({
             <motion.span
               className="inline-block will-change-transform"
               variants={{
-                hidden: { y: '60%', opacity: 0, filter: 'blur(10px)' },
-                show: { y: '0%', opacity: 1, filter: 'blur(0px)', transition: { duration: 0.9, ease: EASE_OUT } },
+                hidden: { y: '45%', opacity: 0 },
+                show: { y: '0%', opacity: 1, transition: { duration: 0.4, ease: EASE_OUT } },
               }}
             >
               {w}
@@ -166,21 +166,57 @@ export function usePointerDepth<T extends HTMLElement>(ref: React.RefObject<T>, 
     const el = ref.current;
     if (!el) return;
     const target: HTMLElement | Window = global ? window : el;
+    let cachedRect: DOMRect | null = null;
+    let rafId = 0;
+    let latestX = 0;
+    let latestY = 0;
+
+    const refreshRect = () => {
+      cachedRect = el.getBoundingClientRect();
+    };
+
+    const flush = () => {
+      rafId = 0;
+      const r = cachedRect || el.getBoundingClientRect();
+      cachedRect = r;
+      if (!r.width || !r.height) return;
+      x.set(Math.max(-0.5, Math.min(0.5, (latestX - r.left) / r.width - 0.5)));
+      y.set(Math.max(-0.5, Math.min(0.5, (latestY - r.top) / r.height - 0.5)));
+    };
+
     const onMove = (e: Event) => {
       const { clientX, clientY } = e as PointerEvent;
-      const r = el.getBoundingClientRect();
-      x.set(Math.max(-0.5, Math.min(0.5, (clientX - r.left) / r.width - 0.5)));
-      y.set(Math.max(-0.5, Math.min(0.5, (clientY - r.top) / r.height - 0.5)));
+      latestX = clientX;
+      latestY = clientY;
+      if (!rafId) {
+        rafId = window.requestAnimationFrame(flush);
+      }
     };
+
     const onLeave = () => {
+      if (rafId) {
+        window.cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+      cachedRect = null;
       x.set(0);
       y.set(0);
     };
-    target.addEventListener('pointermove', onMove);
-    if (!global) el.addEventListener('pointerleave', onLeave);
+
+    target.addEventListener('pointermove', onMove, { passive: true });
+    window.addEventListener('resize', refreshRect, { passive: true });
+    if (!global) {
+      el.addEventListener('pointerenter', refreshRect, { passive: true });
+      el.addEventListener('pointerleave', onLeave, { passive: true });
+    }
     return () => {
+      if (rafId) window.cancelAnimationFrame(rafId);
       target.removeEventListener('pointermove', onMove);
-      if (!global) el.removeEventListener('pointerleave', onLeave);
+      window.removeEventListener('resize', refreshRect);
+      if (!global) {
+        el.removeEventListener('pointerenter', refreshRect);
+        el.removeEventListener('pointerleave', onLeave);
+      }
     };
   }, [ref, global, reduce, x, y]);
 
