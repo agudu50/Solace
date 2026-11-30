@@ -31,6 +31,7 @@ import {
   Terminal,
   Sparkles,
   Coins,
+  Receipt,
   User,
 } from 'lucide-react';
 import { connectWallet, detectWalletNetwork, CONTRACT_ID } from '../../utils/solaceService';
@@ -296,6 +297,7 @@ export default function Navbar() {
                   </div>
                   {[
                     { label: 'Buy credits', icon: Coins, onClick: () => setShowPricingModal(true) },
+                    { label: 'Credit history', icon: Receipt, onClick: () => router.push('/credits') },
                     { label: 'Account & session', icon: User, onClick: () => setShowWalletModal(true) },
                     {
                       label: 'Search audit by hash',

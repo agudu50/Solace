@@ -417,6 +417,15 @@ export interface CreditHistory {
     timestamp: string;
     remainingCredits: number;
   }>;
+  /** Credits granted or removed by an administrator. */
+  adjustments: Array<{
+    id: string;
+    credits: number;
+    requested?: number;
+    reason: string;
+    actor: string | null;
+    timestamp: string;
+  }>;
 }
 
 /**
@@ -514,6 +523,7 @@ export async function fetchUserCreditHistory(userAddress: string): Promise<Credi
       },
       purchases: [],
       consumptions: [],
+      adjustments: [],
     };
   }
 
@@ -526,6 +536,7 @@ export async function fetchUserCreditHistory(userAddress: string): Promise<Credi
           balance: data.balance,
           purchases: data.purchases || [],
           consumptions: data.consumptions || [],
+          adjustments: data.adjustments || [],
         };
       }
     }
@@ -535,6 +546,7 @@ export async function fetchUserCreditHistory(userAddress: string): Promise<Credi
     balance: await fetchUserCreditBalance(userAddress),
     purchases: [],
     consumptions: [],
+    adjustments: [],
   };
 }
 

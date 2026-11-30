@@ -20,7 +20,7 @@ import { useWallet } from '../../context/WalletContext';
 export default function Footer() {
   const pathname = usePathname();
   const router = useRouter();
-  const { network, walletKey } = useWallet();
+  const { network, walletKey, isAdmin } = useWallet();
   const [copied, setCopied] = useState<boolean>(false);
   const contractId = 'CAC2TVMF5TZ3CH3FSORD267USQJTRKX6HFE3YBWSLMYHIDNMDV6PNPN2';
   const logoClicksRef = useRef<number[]>([]);
@@ -203,12 +203,15 @@ export default function Footer() {
                   <span>Verified Ledger Reports</span>
                 </Link>
               </li>
-              <li>
-                <Link href="/admin/login" className="hover:text-accent transition flex items-center gap-1.5">
-                  <Lock className="w-3.5 h-3.5 text-accent" />
-                  <span>Admin Security Portal</span>
-                </Link>
-              </li>
+              {/* Admin entry is only shown to administrators. */}
+              {isAdmin && (
+                <li>
+                  <Link href="/admin" className="hover:text-accent transition flex items-center gap-1.5">
+                    <Lock className="w-3.5 h-3.5 text-accent" />
+                    <span>Admin console</span>
+                  </Link>
+                </li>
+              )}
             </ul>
           </div>
 

@@ -1,6 +1,19 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { EventEmitter } from 'node:events';
+
+/**
+ * Emits `change` with { userAddress, balance, reason, delta, actor } whenever a
+ * wallet's credits move (purchase, audit, admin adjustment). The SSE stream in
+ * auditController forwards these to the user's open browser tabs in real time.
+ */
+export const creditEvents = new EventEmitter();
+creditEvents.setMaxListeners(0); // one listener per open SSE connection
+
+function emitChange(userAddress, reason, delta, actor = null) {
+  creditEvents.emit('change', { userAddress, balance: getUserBalance(userAddress), reason, delta, actor, at: new Date().toISOString() });
+}
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -131,8 +144,10 @@ export function getUserRecord(userAddress) {
       lastPurchaseTimestamp: null,
       purchases: [],
       consumptions: [],
+      adjustments: [],
     };
   }
+  if (!store.users[normalized].adjustments) store.users[normalized].adjustments = [];
   return store.users[normalized];
 }
 
@@ -204,6 +219,7 @@ export function recordPackagePurchase({ userAddress, packageId, txHash, explorer
   };
 
   saveStore();
+  emitChange(normalized, 'PURCHASE', creditsToAdd);
 
   console.log(
     `[✓] [CreditStore] Granted ${creditsToAdd} credits to ${normalized.slice(0, 8)}... via ${pkg.name} package. Available: ${record.availableCredits}`
@@ -257,6 +273,7 @@ export function consumeCreditForContract({ userAddress, contractHash }) {
 
   record.consumptions.unshift(consumptionItem);
   saveStore();
+  emitChange(normalized, 'AUDIT', -1);
 
   console.log(
     `[✓] [CreditStore] Consumed 1 credit for contract ${contractHash.slice(0, 12)}... by ${normalized.slice(0, 8)}... Remaining: ${record.availableCredits}`
@@ -271,6 +288,37 @@ export function consumeCreditForContract({ userAddress, contractHash }) {
   };
 }
 
+/**
+ * Admin credit adjustment (grant or deduct). Balance never drops below zero.
+ * Returns the new balance and the recorded adjustment entry.
+ */
+export function adjustCredits({ userAddress, delta, reason, actor }) {
+  if (!userAddress) throw new Error('userAddress is required.');
+  const amount = parseInt(delta, 10);
+  if (!Number.isInteger(amount) || amount === 0) throw new Error('Adjustment must be a non-zero integer.');
+
+  const normalized = userAddress.trim();
+  const record = getUserRecord(normalized);
+  const before = record.availableCredits;
+  record.availableCredits = Math.max(0, before + amount);
+  const applied = record.availableCredits - before;
+  if (applied > 0) record.totalPurchased += applied;
+
+  const entry = {
+    id: `adj_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+    credits: applied,
+    requested: amount,
+    reason: reason || '',
+    actor: actor || null,
+    timestamp: new Date().toISOString(),
+  };
+  record.adjustments.unshift(entry);
+  saveStore();
+  emitChange(normalized, 'ADMIN_ADJUSTMENT', applied, actor);
+
+  return { ...getUserBalance(normalized), adjustment: entry };
+}
+
 export function getUserHistory(userAddress) {
   const record = getUserRecord(userAddress);
   if (!record) {
@@ -282,6 +330,7 @@ export function getUserHistory(userAddress) {
   return {
     purchases: record.purchases,
     consumptions: record.consumptions,
+    adjustments: record.adjustments || [],
   };
 }
 
@@ -292,5 +341,7 @@ export default {
   getUserBalance,
   recordPackagePurchase,
   consumeCreditForContract,
+  adjustCredits,
   getUserHistory,
+  creditEvents,
 };

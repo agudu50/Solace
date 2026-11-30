@@ -1,5 +1,6 @@
 'use client';
 import React, { useState } from 'react';
+import { useRouter } from 'next/navigation';
 import {
   ShieldCheck,
   ShieldAlert,
@@ -121,6 +122,7 @@ function renderColoredRust(line: string) {
 
 export default function AuditStudioSection() {
   const { walletKey, network, connect } = useWallet();
+  const router = useRouter();
   const [code, setCode] = useState<string>(SAMPLE_SOROBAN_CONTRACT);
   const [contractName, setContractName] = useState<string>('VaultContract.rs');
   const [auditMode, setAuditMode] = useState<'PRE' | 'POST'>('PRE');
@@ -133,6 +135,17 @@ export default function AuditStudioSection() {
   const [showPricingModal, setShowPricingModal] = useState<boolean>(false);
   const [availableCredits, setAvailableCredits] = useState<number | null>(null);
 
+
+  // Live balance pushed by WalletContext (admin grants, purchases, audits).
+  React.useEffect(() => {
+    const onCredits = (e: Event) => {
+      const bal = (e as CustomEvent).detail?.balance;
+      if (bal && typeof bal.availableCredits === 'number') setAvailableCredits(bal.availableCredits);
+    };
+    window.addEventListener('solace-credits-updated', onCredits);
+    return () => window.removeEventListener('solace-credits-updated', onCredits);
+  }, []);
+
   React.useEffect(() => {
     if (walletKey) {
       fetchUserCreditBalance(walletKey)
@@ -143,76 +156,15 @@ export default function AuditStudioSection() {
     }
   }, [walletKey]);
 
-  const handleRunAudit = async () => {
-    let activeKey = walletKey;
-    if (!activeKey) {
-      try {
-        activeKey = await connect();
-      } catch (_) {
-        return;
-      }
-      if (!activeKey) return;
-    }
-
-    if (availableCredits !== null && availableCredits <= 0) {
-      setShowPricingModal(true);
-      return;
-    }
-
-    setIsAuditing(true);
-    setTimeout(() => {
-      setIsAuditing(false);
-      setAuditDone(true);
-      setAvailableCredits((prev) => (prev && prev > 0 ? prev - 1 : 0));
-
-      const newAudit = {
-        id: `audit-${Date.now()}`,
-        contract: contractName || 'VaultContract.rs',
-        contractName: contractName || 'VaultContract.rs',
-        hash: contractHash,
-        contractHash: contractHash,
-        auditType: auditMode === 'PRE' ? 'PRE_DEPLOYMENT' : 'POST_DEPLOYMENT',
-        riskScore: 72,
-        isSecure: false,
-        auditor: activeKey,
-        date: new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }),
-        time: new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' }),
-        ledgerSequence: `#4829105`,
-        invariants: [
-          'Invariant-1: require_auth() on State Mutations',
-          'Invariant-2: Storage TTL Rent Extension Bound',
-          'Invariant-4: Reentrancy CEI Ordering',
-        ],
-        vulnerabilities: [
-          {
-            title: 'Missing Authorization on withdraw() Endpoint',
-            severity: 'HIGH',
-            description: 'Original code did not enforce to.require_auth() or admin signature before balance deduction.',
-            recommendation: 'Injected to.require_auth() directly prior to ledger balance read and storage deduction.',
-          },
-          {
-            title: 'Unchecked Re-initialization on init()',
-            severity: 'MEDIUM',
-            description: 'Admin key could be overwritten if init was invoked subsequent times.',
-            recommendation: 'Added env.storage().instance().has(&DataKey::Admin) panic guard check.',
-          },
-        ],
-        isAnchored: true,
-        txHash,
-      };
-
-      try {
-        const stored = JSON.parse(localStorage.getItem('solace_audit_history') || '[]');
-        const filtered = Array.isArray(stored)
-          ? stored.filter((item: any) => (item.contract || item.contractName) !== newAudit.contract)
-          : [];
-        localStorage.setItem('solace_audit_history', JSON.stringify([newAudit, ...filtered]));
-      } catch (_) {}
-
-      if (typeof window !== 'undefined') {
-        window.dispatchEvent(new CustomEvent('solace-audit-completed', { detail: newAudit }));
-      }
-    }, 900);
+  // The landing studio no longer fakes results. It hands the code to the real
+  // audit studio, where the multi-model AI analysis runs and a credit is spent.
+  const handleRunAudit = () => {
+    try {
+      localStorage.setItem('solace_editor_code', code);
+      // Start from a clean slate so the studio shows this code, not the last report.
+      localStorage.removeItem('solace-active-contract-audit');
+    } catch (_) {}
+    router.push('/audit');
   };
 
   const handleReset = () => {
@@ -284,10 +236,10 @@ export default function AuditStudioSection() {
               <Play className={`w-3.5 h-3.5 ${isAuditing ? 'animate-spin' : ''}`} />
               <span>
                 {!walletKey
-                  ? 'Connect Wallet to Audit'
+                  ? 'Open in Audit Studio'
                   : isAuditing
                   ? 'Running AST Engine...'
-                  : 'Run Security Audit'}
+                  : 'Run real audit in Studio'}
               </span>
             </button>
           </div>

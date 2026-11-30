@@ -19,6 +19,9 @@ import {
   type AuthUser,
 } from '../utils/solaceService';
 import NetworkSwitchModal from '../components/auth/NetworkSwitchModal';
+import { useToast } from './ToastContext';
+
+const CREDITS_API = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000';
 
 interface WalletContextType {
   walletKey: string;
@@ -76,6 +79,43 @@ export function WalletProvider({
   const [sessionLoading, setSessionLoading] = useState<boolean>(true);
 
   const isAdmin = Boolean(user && (user.role === 'admin' || user.role === 'super_admin'));
+  const toast = useToast();
+
+  // Live credit balance: the server pushes every change (admin grant, purchase,
+  // audit) over Server-Sent Events. We update the user object (navbar badge) and
+  // broadcast `solace-credits-updated` so pages holding their own balance refresh.
+  const creditAddress = walletKey || user?.address || '';
+  useEffect(() => {
+    if (!creditAddress || typeof window === 'undefined' || typeof EventSource === 'undefined') return;
+    const es = new EventSource(`${CREDITS_API}/api/credits/stream/${creditAddress}`, { withCredentials: true });
+
+    es.addEventListener('balance', (e) => {
+      let evt: { balance?: any; reason?: string; delta?: number } = {};
+      try {
+        evt = JSON.parse((e as MessageEvent).data);
+      } catch {
+        return;
+      }
+      const balance = evt.balance;
+      if (!balance || typeof balance.availableCredits !== 'number') return;
+
+      setUser((prev) => (prev ? { ...prev, availableCredits: balance.availableCredits } : prev));
+      window.dispatchEvent(new CustomEvent('solace-credits-updated', { detail: { balance, reason: evt.reason, delta: evt.delta } }));
+
+      if (evt.reason === 'ADMIN_ADJUSTMENT' && evt.delta) {
+        const n = Math.abs(evt.delta);
+        const noun = n === 1 ? 'credit' : 'credits';
+        if (evt.delta > 0) {
+          toast.success(`${n} audit ${noun} added`, `An administrator credited your wallet. New balance: ${balance.availableCredits}.`);
+        } else {
+          toast.info(`${n} audit ${noun} removed`, `An administrator adjusted your balance. New balance: ${balance.availableCredits}.`);
+        }
+      }
+    });
+    // EventSource reconnects on its own after network errors.
+    return () => es.close();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [creditAddress]);
   const isSuperAdmin = Boolean(user && user.role === 'super_admin');
 
   // Load authenticated session on mount ONLY if active verified token or session cookie exists

@@ -14,6 +14,7 @@ import {
   getPackagesHandler,
   getUserCreditsHandler,
   getUserCreditHistoryHandler,
+  creditStreamHandler,
   buildPackagePurchaseTxHandler,
   submitPackagePurchaseTxHandler,
   consumeCreditHandler,
@@ -31,6 +32,7 @@ router.post('/audit', authenticate, auditContract);
 router.get('/credits/packages', getPackagesHandler);
 router.get('/credits/balance/:address', getUserCreditsHandler);
 router.get('/credits/history/:address', getUserCreditHistoryHandler);
+router.get('/credits/stream/:address', creditStreamHandler);
 router.post('/credits/build-purchase-tx', buildPackagePurchaseTxHandler);
 router.post('/credits/submit-purchase-tx', submitPackagePurchaseTxHandler);
 router.post('/credits/consume', consumeCreditHandler);

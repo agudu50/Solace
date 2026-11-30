@@ -66,6 +66,7 @@ export default function DashboardPage() {
     totalConsumed: number;
   } | null>(null);
   const [purchaseHistory, setPurchaseHistory] = useState<any[]>([]);
+  const [adjustmentHistory, setAdjustmentHistory] = useState<any[]>([]);
   const [showPricingModal, setShowPricingModal] = useState<boolean>(false);
   const [showHistoryView, setShowHistoryView] = useState<boolean>(false);
 
@@ -91,8 +92,24 @@ export default function DashboardPage() {
       ]);
       setUserCredits(balance);
       setPurchaseHistory(history?.purchases || []);
+      setAdjustmentHistory(history?.adjustments || []);
     } catch (_) {}
   };
+
+
+  // Live balance pushed by WalletContext (admin grants, purchases, audits).
+  useEffect(() => {
+    const onCredits = (e: Event) => {
+      const bal = (e as CustomEvent).detail?.balance;
+      if (bal && typeof bal.availableCredits === 'number') {
+        setUserCredits(bal);
+        // Pull history too so the activity feed shows the new purchase/grant.
+        if (bal.userAddress) loadCredits(bal.userAddress);
+      }
+    };
+    window.addEventListener('solace-credits-updated', onCredits);
+    return () => window.removeEventListener('solace-credits-updated', onCredits);
+  }, []);
 
   useEffect(() => {
     const target = connectedWallet || user?.address || (user as any)?.id || (user as any)?.email;
@@ -119,11 +136,19 @@ export default function DashboardPage() {
         if (storedHistory) {
           const parsed = JSON.parse(storedHistory);
           if (Array.isArray(parsed)) {
-            history = parsed.filter(
+            // Only real AI audits: they carry the full `report` returned by the server.
+            // Entries without one were written by the old simulated landing demo; drop them for good.
+            const real = parsed.filter((item: any) => item && item.report && typeof item.report === 'object');
+            if (real.length !== parsed.length) {
+              try {
+                localStorage.setItem('solace_audit_history', JSON.stringify(real));
+              } catch (_) {}
+            }
+            history = real.filter(
               (item: any) =>
-                !item.feeReceipt?.payer ||
                 item.feeReceipt?.payer === activeAddress ||
-                item.wallet === activeAddress
+                item.wallet === activeAddress ||
+                item.auditor === activeAddress
             );
           }
         }
@@ -135,19 +160,12 @@ export default function DashboardPage() {
         if (storedActive) {
           const parsedActive = JSON.parse(storedActive);
           const belongsToUser =
-            !parsedActive.feeReceipt?.payer ||
             parsedActive.feeReceipt?.payer === activeAddress ||
             parsedActive.wallet === activeAddress;
 
           if (belongsToUser) {
-            const hasAuditData = Boolean(
-              parsedActive.report ||
-              (parsedActive.vulnerabilities && parsedActive.vulnerabilities.length > 0) ||
-              parsedActive.anchorResult ||
-              parsedActive.feeReceipt
-            );
-
-            if (hasAuditData || history.length === 0) {
+            // Only a real AI audit (with its server report) can be the active contract.
+            if (parsedActive.report && typeof parsedActive.report === 'object') {
               activeToSet = {
                 ...parsedActive,
                 vulnerabilities: parsedActive.vulnerabilities || parsedActive.report?.vulnerabilities || [],
@@ -257,7 +275,7 @@ export default function DashboardPage() {
   const toast = useToast();
   const [overviewView, setOverviewView] = useState<'breakdown' | '3d'>('breakdown');
   const [resolvedIssues, setResolvedIssues] = useState<Set<string>>(new Set());
-  const [issuesFilter, setIssuesFilter] = useState<'all' | 'open' | 'resolved'>('all');
+  const [issuesFilter, setIssuesFilter] = useState<'all' | 'open' | 'resolved'>('open');
   const [explanationTopic, setExplanationTopic] = useState<{ key: string; score?: number; status?: string } | null>(null);
 
   // Load and synchronize resolved recommendations across tabs and reports
@@ -414,14 +432,24 @@ export default function DashboardPage() {
       value: 0,
     },
   ];
-  auditHistory.forEach((a) =>
-    vulnsOf(a).forEach((v) => {
-      const text = `${v.title || ''} ${v.description || ''}`.toLowerCase();
-      const idx = CATEGORIES.findIndex((c) => c.test.test(text));
-      surface[idx === -1 ? surface.length - 1 : idx].value += 1;
-    }),
-  );
-  const surfaceSorted = surface.filter((s) => s.value > 0 || s.label !== 'Other').sort((a, b) => b.value - a.value);
+  // Counts come from the AI analysis of the active contract (the most recent audit
+  // unless the user switched contracts), so the panel updates as soon as an audit
+  // finishes. Each category's severity badge is the highest severity the AI
+  // actually assigned to a finding in it, not a fixed label.
+  const SEV_RANK = ['low', 'medium', 'high', 'critical'] as const;
+  const surfaceSource: any[] = activeAudit ? vulnsOf(activeAudit) : [];
+  surfaceSource.forEach((v) => {
+    const text = `${v.title || ''} ${v.description || ''}`.toLowerCase();
+    const idx = CATEGORIES.findIndex((c) => c.test.test(text));
+    const seg = surface[idx === -1 ? surface.length - 1 : idx] as (typeof surface)[number] & { observed?: string };
+    seg.value += 1;
+    const sev = String(v.severity || 'low').toLowerCase();
+    if (!seg.observed || SEV_RANK.indexOf(sev as any) > SEV_RANK.indexOf(seg.observed as any)) seg.observed = sev;
+  });
+  const surfaceSorted = surface
+    .map((s) => ({ ...s, severity: (s as any).observed ?? undefined }))
+    .filter((s) => s.value > 0 || s.label !== 'Other')
+    .sort((a, b) => b.value - a.value);
 
   // 3D index: Invariant vectors with full explanations of what each checks & why that score was calculated
   const latestVulns = vulnsOf(activeAudit || {});
@@ -641,10 +669,19 @@ export default function DashboardPage() {
     })),
     ...purchaseHistory.map((p, i) => ({
       id: `buy-${p.id || p.transactionHash || i}`,
-      title: `Bought ${p.packageName || 'credit bundle'} (+${p.credits})`,
-      meta: <>{p.timestamp ? new Date(p.timestamp).toLocaleDateString() : 'Confirmed'} · {p.amountXLM} XLM</>,
+      title: `Bought ${p.packageName || 'credit bundle'} (+${p.creditsGranted ?? p.credits ?? 0} credits)`,
+      meta: <>{p.timestamp ? new Date(p.timestamp).toLocaleDateString() : 'Confirmed'} · {p.priceXLM ?? p.amountXLM ?? '—'} XLM</>,
+      href: '/credits',
       tone: 'accent' as const,
       at: p.timestamp ? Date.parse(p.timestamp) : 0,
+    })),
+    ...adjustmentHistory.map((adj, i) => ({
+      id: `adj-${adj.id || i}`,
+      title: adj.credits >= 0 ? `Admin added ${adj.credits} credit${adj.credits === 1 ? '' : 's'}` : `Admin removed ${Math.abs(adj.credits)} credit${adj.credits === -1 ? '' : 's'}`,
+      meta: <>{adj.timestamp ? new Date(adj.timestamp).toLocaleDateString() : 'Recently'}{adj.reason ? ` · ${adj.reason}` : ''}</>,
+      tone: 'accent' as const,
+      href: '/credits',
+      at: adj.timestamp ? Date.parse(adj.timestamp) : 0,
     })),
   ]
     .sort((x, y) => y.at - x.at)

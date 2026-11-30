@@ -45,6 +45,16 @@ export default function PricingModal({ isOpen, onClose, onPurchaseSuccess }: Pri
     fetchUserCreditBalance(walletKey).then(setCreditBalance);
   }, [isOpen, walletKey]);
 
+  // Live balance pushed by WalletContext (admin grants, purchases, audits).
+  useEffect(() => {
+    const onCredits = (e: Event) => {
+      const bal = (e as CustomEvent).detail?.balance;
+      if (bal && typeof bal.availableCredits === 'number') setCreditBalance(bal);
+    };
+    window.addEventListener('solace-credits-updated', onCredits);
+    return () => window.removeEventListener('solace-credits-updated', onCredits);
+  }, []);
+
   // Lock page scroll, close on Escape, move focus into the dialog.
   useEffect(() => {
     if (!isOpen) return;

@@ -17,6 +17,7 @@ import {
   ExternalLink,
   FileCode,
   GitCompare,
+  ChevronDown,
   Crosshair,
   Network,
   Info,
@@ -390,6 +391,16 @@ export default function AuditStudioPage() {
     }
   }, [walletKey, user]);
 
+  // Live balance pushed by WalletContext (admin grants, purchases, audits).
+  useEffect(() => {
+    const onCredits = (e: Event) => {
+      const bal = (e as CustomEvent).detail?.balance;
+      if (bal && typeof bal.availableCredits === 'number') setUserCredits(bal);
+    };
+    window.addEventListener('solace-credits-updated', onCredits);
+    return () => window.removeEventListener('solace-credits-updated', onCredits);
+  }, []);
+
   useEffect(() => {
     fetch(`${API_BASE_URL}/api/contract/fee`)
       .then((res) => res.json())
@@ -746,6 +757,7 @@ export default function AuditStudioPage() {
         report: effectiveReport || null,
         anchorResult: effectiveAnchor || null,
         feeReceipt: effectiveFeeReceipt || null,
+        wallet: walletKey || user?.address || '',
       };
 
       localStorage.setItem('solace-active-contract-audit', JSON.stringify(payload));
@@ -1120,7 +1132,8 @@ impl SolaceContract {
             auditType: isPostDeployment ? 'POST_DEPLOYMENT' : 'PRE_DEPLOYMENT',
             riskScore: auditReport.riskScore,
             isSecure: auditReport.isSecure,
-            auditor: walletKey || 'GBWSB2OVP5JIWGJND5C46TAIM7AQH5YJ56576CGOPG3AXAFNHO7FDYPI',
+            auditor: walletKey || user?.address || '',
+            wallet: walletKey || user?.address || '',
             feePaid: `${resolvedFeeReceipt?.feeXLM || auditFeeConfig.feeXLM} ${auditFeeConfig.currency}`,
             feeTxHash: resolvedFeeReceipt?.transactionHash || '',
             feeExplorerUrl: resolvedFeeReceipt?.explorerUrl || '',
@@ -2132,11 +2145,11 @@ function VulnList({ vulns, consensus = false }: { vulns: Vulnerability[]; consen
   );
 }
 
-const RISK_TONE: Record<string, { chip: string; rail: string }> = {
-  CRITICAL: { chip: 'text-red-600 dark:text-red-400 border-red-500/30 bg-red-500/10', rail: 'bg-red-500' },
-  HIGH: { chip: 'text-orange-600 dark:text-orange-400 border-orange-500/30 bg-orange-500/10', rail: 'bg-orange-500' },
-  MEDIUM: { chip: 'text-amber-700 dark:text-amber-300 border-amber-500/30 bg-amber-500/10', rail: 'bg-amber-400' },
-  LOW: { chip: 'text-emerald-700 dark:text-emerald-400 border-emerald-500/30 bg-emerald-500/10', rail: 'bg-emerald-500' },
+const RISK_TONE: Record<string, { chip: string; dot: string; tile: string }> = {
+  CRITICAL: { chip: 'bg-red-500/10 text-red-600 dark:text-red-400', dot: 'bg-red-500', tile: 'bg-red-500/10 text-red-600 dark:text-red-400' },
+  HIGH: { chip: 'bg-orange-500/10 text-orange-600 dark:text-orange-400', dot: 'bg-orange-500', tile: 'bg-orange-500/10 text-orange-600 dark:text-orange-400' },
+  MEDIUM: { chip: 'bg-amber-400/15 text-amber-700 dark:text-amber-300', dot: 'bg-amber-400', tile: 'bg-amber-400/15 text-amber-700 dark:text-amber-300' },
+  LOW: { chip: 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400', dot: 'bg-emerald-500', tile: 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400' },
 };
 
 const EXPOSURE_LABEL: Record<string, string> = {
@@ -2150,6 +2163,9 @@ const EXPOSURE_LABEL: Record<string, string> = {
  * a developer needs: what does this do, why would someone attack it, what in
  * my code gives it away, how would they do it, what already protects me, and
  * what should I change. The riskiest function starts expanded.
+ *
+ * Long code (signatures, quoted lines) always wraps inside the card, so a card
+ * never grows a horizontal scrollbar.
  */
 function AttackSurfaceList({ entries }: { entries: AttackSurfaceEntry[] }) {
   const [open, setOpen] = useState<Set<number>>(() => new Set([0]));
@@ -2172,65 +2188,81 @@ function AttackSurfaceList({ entries }: { entries: AttackSurfaceEntry[] }) {
             initial={{ opacity: 0, y: 6 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.4, delay: 0.1 + i * 0.05, ease: EASE_OUT }}
-            className="relative rounded-lg border border-slate-200 dark:border-white/10 overflow-hidden"
+            className={`min-w-0 rounded-2xl border bg-white dark:bg-white/[0.025] transition-shadow ${
+              isOpen
+                ? 'border-slate-300/80 dark:border-white/15 shadow-[0_8px_24px_-12px_rgba(15,23,42,0.18)]'
+                : 'border-slate-200/80 dark:border-white/[0.08] hover:shadow-[0_6px_18px_-12px_rgba(15,23,42,0.2)]'
+            }`}
           >
-            <span aria-hidden className={`absolute left-0 inset-y-0 w-1 ${tone.rail}`} />
             <button
               type="button"
               onClick={() => toggle(i)}
               aria-expanded={isOpen}
               aria-controls={panelId}
-              className="w-full text-left pl-4 pr-3.5 py-3 flex items-start gap-3 hover:bg-slate-50 dark:hover:bg-white/[0.03] transition-colors cursor-pointer"
+              className="w-full min-w-0 text-left p-3.5 flex items-start gap-3 rounded-2xl cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
             >
+              <span className={`grid place-items-center w-9 h-9 rounded-xl shrink-0 ${tone.tile}`}>
+                <Crosshair className="w-4 h-4" />
+              </span>
               <div className="min-w-0 flex-1">
-                <div className="flex flex-wrap items-center gap-2">
-                  <code className="font-mono text-[13px] font-semibold text-slate-900 dark:text-white">{f.function}()</code>
-                  <span className="text-[10px] font-mono uppercase tracking-wider text-slate-500">
-                    {EXPOSURE_LABEL[f.exposure] ?? f.exposure}
+                <div className="flex items-center gap-2 min-w-0">
+                  <code className="font-mono text-[13px] font-semibold text-slate-900 dark:text-white truncate">{f.function}()</code>
+                  <span className={`ml-auto shrink-0 inline-flex items-center gap-1.5 h-5 px-2 rounded-full text-[10px] font-semibold uppercase tracking-wide ${tone.chip}`}>
+                    <span className={`w-1.5 h-1.5 rounded-full ${tone.dot}`} />
+                    {f.riskLevel}
                   </span>
                 </div>
-                {f.purpose && <p className="mt-1 text-xs text-slate-600 dark:text-slate-400 leading-relaxed">{f.purpose}</p>}
-                {!isOpen && f.clues.length > 0 && (
-                  <p className="mt-1 text-[11px] text-slate-500 truncate">
-                    {f.clues.length} clue{f.clues.length === 1 ? '' : 's'} · {f.clues[0]}
-                  </p>
+                <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
+                  <span className="text-[11px] text-slate-500">{EXPOSURE_LABEL[f.exposure] ?? f.exposure}</span>
+                  {f.clues.length > 0 && (
+                    <span className="inline-flex items-center h-5 px-1.5 rounded-md bg-slate-100 dark:bg-white/[0.06] text-[10px] text-slate-600 dark:text-slate-300">
+                      {f.clues.length} clue{f.clues.length === 1 ? '' : 's'}
+                    </span>
+                  )}
+                  {f.guards.length > 0 && (
+                    <span className="inline-flex items-center gap-1 h-5 px-1.5 rounded-md bg-emerald-500/10 text-[10px] text-emerald-700 dark:text-emerald-400">
+                      <ShieldCheck className="w-3 h-3" /> {f.guards.length} guard{f.guards.length === 1 ? '' : 's'}
+                    </span>
+                  )}
+                </div>
+                {f.purpose && (
+                  <p className={`mt-1.5 text-xs text-slate-600 dark:text-slate-400 leading-relaxed break-words ${isOpen ? '' : 'line-clamp-2'}`}>{f.purpose}</p>
                 )}
               </div>
-              <span className={`shrink-0 px-1.5 h-5 inline-flex items-center rounded border font-mono text-[10px] uppercase ${tone.chip}`}>
-                {f.riskLevel}
-              </span>
+              <ChevronDown className={`w-4 h-4 mt-2.5 shrink-0 text-slate-400 transition-transform ${isOpen ? 'rotate-180' : ''}`} />
             </button>
 
             {isOpen && (
-              <div id={panelId} className="pl-4 pr-3.5 pb-4 space-y-3.5 text-xs">
+              <div id={panelId} className="px-3.5 pb-4 space-y-3 text-xs min-w-0">
                 {f.signature && (
-                  <pre className="px-2.5 py-1.5 rounded-md bg-slate-100 dark:bg-white/[0.05] font-mono text-[11px] text-slate-700 dark:text-slate-300 overflow-x-auto">
+                  <code className="block px-3 py-2 rounded-xl bg-slate-50 dark:bg-black/30 border border-slate-200/70 dark:border-white/[0.06] font-mono text-[11px] leading-relaxed text-slate-700 dark:text-slate-300 whitespace-pre-wrap break-all">
                     {f.signature}
-                  </pre>
+                  </code>
                 )}
 
-                {f.attackerInterest && (
-                  <SurfaceBlock label="Why an attacker targets it">
-                    <p className="text-slate-700 dark:text-slate-300 leading-relaxed">{f.attackerInterest}</p>
-                  </SurfaceBlock>
-                )}
+                <div className="grid gap-3 sm:grid-cols-2">
+                  {f.attackerInterest && (
+                    <SurfaceBlock label="Why an attacker targets it">
+                      <p className="text-slate-700 dark:text-slate-300 leading-relaxed break-words">{f.attackerInterest}</p>
+                    </SurfaceBlock>
+                  )}
+                  {f.exploitScenario && (
+                    <SurfaceBlock label="How it could be exploited">
+                      <p className="text-slate-700 dark:text-slate-300 leading-relaxed whitespace-pre-line break-words">{f.exploitScenario}</p>
+                    </SurfaceBlock>
+                  )}
+                </div>
 
                 {f.clues.length > 0 && (
                   <SurfaceBlock label="Clues in your code">
                     <ul className="space-y-1.5">
                       {f.clues.map((c, j) => (
-                        <li key={j} className="flex items-start gap-2 text-slate-700 dark:text-slate-300 leading-relaxed">
+                        <li key={j} className="flex items-start gap-2 text-slate-700 dark:text-slate-300 leading-relaxed min-w-0">
                           <AlertTriangle className="w-3.5 h-3.5 mt-0.5 shrink-0 text-amber-500" />
-                          <span className="break-words">{c}</span>
+                          <span className="min-w-0 break-words [overflow-wrap:anywhere]">{c}</span>
                         </li>
                       ))}
                     </ul>
-                  </SurfaceBlock>
-                )}
-
-                {f.exploitScenario && (
-                  <SurfaceBlock label="How it could be exploited">
-                    <p className="text-slate-700 dark:text-slate-300 leading-relaxed whitespace-pre-line">{f.exploitScenario}</p>
                   </SurfaceBlock>
                 )}
 
@@ -2238,9 +2270,9 @@ function AttackSurfaceList({ entries }: { entries: AttackSurfaceEntry[] }) {
                   <SurfaceBlock label="Already protecting you">
                     <ul className="space-y-1">
                       {f.guards.map((g, j) => (
-                        <li key={j} className="flex items-start gap-2 text-slate-700 dark:text-slate-300">
+                        <li key={j} className="flex items-start gap-2 text-slate-700 dark:text-slate-300 min-w-0">
                           <ShieldCheck className="w-3.5 h-3.5 mt-0.5 shrink-0 text-emerald-500" />
-                          <span>{g}</span>
+                          <span className="min-w-0 break-words [overflow-wrap:anywhere]">{g}</span>
                         </li>
                       ))}
                     </ul>
@@ -2248,9 +2280,9 @@ function AttackSurfaceList({ entries }: { entries: AttackSurfaceEntry[] }) {
                 )}
 
                 {f.hardening && (
-                  <div className="p-3 rounded-md border border-emerald-500/25 bg-emerald-500/[0.06]">
-                    <p className="text-[10px] font-mono uppercase tracking-wider text-emerald-700 dark:text-emerald-400 mb-1">How to harden it</p>
-                    <p className="text-slate-800 dark:text-slate-200 leading-relaxed">{f.hardening}</p>
+                  <div className="p-3 rounded-xl bg-emerald-500/[0.07] dark:bg-emerald-500/[0.08]">
+                    <p className="text-[10px] font-semibold uppercase tracking-wider text-emerald-700 dark:text-emerald-400 mb-1">How to harden it</p>
+                    <p className="text-slate-800 dark:text-slate-200 leading-relaxed break-words [overflow-wrap:anywhere]">{f.hardening}</p>
                   </div>
                 )}
 
@@ -2268,8 +2300,8 @@ function AttackSurfaceList({ entries }: { entries: AttackSurfaceEntry[] }) {
 
 function SurfaceBlock({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <div>
-      <p className="text-[10px] font-mono uppercase tracking-wider text-slate-500 mb-1.5">{label}</p>
+    <div className="min-w-0 p-3 rounded-xl bg-slate-50/80 dark:bg-white/[0.03]">
+      <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-500 mb-1.5">{label}</p>
       {children}
     </div>
   );

@@ -11,7 +11,7 @@ import { listIssues, updateIssue, ISSUE_STATUSES } from '../services/issueServic
 import { getPresence, getMetrics } from '../services/telemetryService.js';
 import { logAdminAction, getAdminAuditLogs } from '../services/auditLogService.js';
 import { readTable, query, usePostgres } from '../db/db.js';
-import { getUserBalance } from '../services/creditStore.js';
+import { getUserBalance, adjustCredits } from '../services/creditStore.js';
 
 /**
  * Get platform-wide analytics and diagnostics
@@ -346,6 +346,12 @@ export async function adjustCreditsHandler(req, res) {
       });
       writeTable('credit_transactions', txs);
     }
+
+    // Apply to the balance users actually spend from (creditStore). The rows written
+    // above are the admin ledger; without this the grant never reached the user's wallet.
+    // adjustCredits also pushes the new balance to the user's open tabs in real time.
+    const applied = adjustCredits({ userAddress: walletAddress, delta, reason, actor: req.user.address });
+    updatedBalance = applied.availableCredits;
 
     // Log to administrative audit logs
     await logAdminAction({

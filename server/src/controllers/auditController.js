@@ -7,6 +7,7 @@ import creditStore, {
   getUserBalance,
   getUserHistory,
   consumeCreditForContract,
+  creditEvents,
 } from '../services/creditStore.js';
 
 export async function auditContract(req, res, next) {
@@ -398,10 +399,53 @@ export function getUserCreditHistoryHandler(req, res) {
       balance,
       purchases: history.purchases,
       consumptions: history.consumptions,
+      adjustments: history.adjustments,
     });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
   }
+}
+
+/**
+ * Live credit balance stream (Server-Sent Events).
+ * GET /api/credits/stream/:address
+ *
+ * Sends the current balance immediately, then a `balance` event every time the
+ * wallet's credits change: purchase, audit, or an admin grant/deduction.
+ * Exposes exactly what GET /credits/balance/:address already returns.
+ */
+export function creditStreamHandler(req, res) {
+  const address = (req.params.address || '').trim();
+  if (!/^G[A-Z2-7]{55}$/.test(address)) {
+    return res.status(400).json({ success: false, error: 'Valid Stellar wallet address required.' });
+  }
+
+  res.set({
+    'Content-Type': 'text/event-stream',
+    'Cache-Control': 'no-cache, no-transform',
+    Connection: 'keep-alive',
+    'X-Accel-Buffering': 'no',
+  });
+  res.flushHeaders?.();
+
+  const send = (event, data) => res.write(`event: ${event}
+data: ${JSON.stringify(data)}
+
+`);
+  send('balance', { balance: getUserBalance(address), reason: 'SNAPSHOT', delta: 0 });
+
+  const onChange = (evt) => {
+    if (evt.userAddress === address) send('balance', evt);
+  };
+  creditEvents.on('change', onChange);
+
+  // Comment ping keeps proxies and the browser from closing an idle stream.
+  const heartbeat = setInterval(() => res.write(': ping\n\n'), 25000);
+
+  req.on('close', () => {
+    clearInterval(heartbeat);
+    creditEvents.off('change', onChange);
+  });
 }
 
 export async function buildPackagePurchaseTxHandler(req, res) {
