@@ -89,6 +89,8 @@ export async function createChallenge(walletAddress, action = 'solace-auth-login
  */
 export function parseSignatureBuffer(rawSig) {
   if (Buffer.isBuffer(rawSig)) return rawSig;
+  // stellar-sdk 17 Keypair.sign() returns a plain Uint8Array
+  if (rawSig instanceof Uint8Array) return Buffer.from(rawSig);
 
   if (typeof rawSig === 'string') {
     const trimmed = rawSig.trim();

@@ -13,9 +13,11 @@ import {
   Layers,
   Terminal,
   Activity,
+  Cookie,
   FileText,
 } from 'lucide-react';
 import { useWallet } from '../../context/WalletContext';
+import { openCookieSettings } from '../../lib/consent';
 
 export default function Footer() {
   const pathname = usePathname();
@@ -134,6 +136,14 @@ export default function Footer() {
               Terms
             </Link>
             <span className="text-slate-300 dark:text-slate-700">•</span>
+            <Link href="/cookies" className="hover:text-accent transition">
+              Cookies
+            </Link>
+            <span className="text-slate-300 dark:text-slate-700">•</span>
+            <button type="button" onClick={() => openCookieSettings()} className="hover:text-accent transition cursor-pointer">
+              Cookie settings
+            </button>
+            <span className="text-slate-300 dark:text-slate-700">•</span>
             <button type="button" onClick={() => openReportIssue()} className="hover:text-accent transition cursor-pointer">
               Report a problem
             </button>
@@ -212,6 +222,18 @@ export default function Footer() {
                   <FileText className="w-3.5 h-3.5 text-accent" />
                   <span>Terms &amp; Conditions</span>
                 </Link>
+              </li>
+              <li>
+                <Link href="/cookies" className="hover:text-accent transition flex items-center gap-1.5">
+                  <Cookie className="w-3.5 h-3.5 text-accent" />
+                  <span>Cookie policy</span>
+                </Link>
+              </li>
+              <li>
+                <button type="button" onClick={() => openCookieSettings()} className="hover:text-accent transition flex items-center gap-1.5 cursor-pointer">
+                  <Cookie className="w-3.5 h-3.5 text-accent" />
+                  <span>Cookie settings</span>
+                </button>
               </li>
               {/* Admin entry is only shown to administrators. */}
               {isAdmin && (

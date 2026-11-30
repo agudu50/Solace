@@ -2,7 +2,10 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { usePathname } from 'next/navigation';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Loader2, MessageSquareWarning, X } from 'lucide-react';
+import { Check, CheckCircle2, Copy, Loader2, MessageSquareWarning, X } from 'lucide-react';
+import Link from 'next/link';
+import { useWallet } from '../../context/WalletContext';
+import { hasConsent } from '../../lib/consent';
 import { reportIssue } from '../../utils/opsService';
 import { useToast } from '../../context/ToastContext';
 import { btn } from '../landing/primitives';
@@ -41,6 +44,11 @@ export default function ReportIssueDialog() {
   const [description, setDescription] = useState('');
   const [context, setContext] = useState('');
   const [sending, setSending] = useState(false);
+  const [email, setEmail] = useState('');
+  const [sentTicket, setSentTicket] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
+  const { user } = useWallet();
+  const emailOk = !email.trim() || /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email.trim());
   const titleRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -50,11 +58,18 @@ export default function ReportIssueDialog() {
       setContext(d.context || '');
       setDescription(d.description || '');
       setKind(d.kind && ['bug', 'audit', 'payment', 'account', 'other'].includes(d.kind) ? d.kind : 'bug');
+      setSentTicket(null);
+      setCopied(false);
+      let remembered = '';
+      try {
+        remembered = localStorage.getItem('solace_report_email') || '';
+      } catch (_) {}
+      setEmail(remembered || (user as any)?.email || '');
       setOpen(true);
     };
     window.addEventListener('solace:report-issue', onOpen);
     return () => window.removeEventListener('solace:report-issue', onOpen);
-  }, []);
+  }, [user]);
 
   useEffect(() => {
     if (!open) return;
@@ -69,12 +84,23 @@ export default function ReportIssueDialog() {
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (title.trim().length < 3) return;
+    if (title.trim().length < 3 || !emailOk) return;
     setSending(true);
     try {
-      await reportIssue({ title: title.trim(), description: description.trim() || undefined, kind, page: pathname || '/', context: context || undefined });
-      setOpen(false);
-      toast.success('Report sent', 'Thanks. An admin will look into it.');
+      const res: any = await reportIssue({
+        title: title.trim(),
+        description: description.trim() || undefined,
+        kind,
+        page: pathname || '/',
+        context: context || undefined,
+        email: email.trim() || undefined,
+      });
+      try {
+        if (email.trim() && hasConsent('preferences')) localStorage.setItem('solace_report_email', email.trim());
+      } catch (_) {}
+      const ticket = res?.ticket || res?.data?.ticket || null;
+      setSentTicket(ticket || 'received');
+      toast.success(ticket ? `Report ${ticket} sent` : 'Report sent', 'An admin will look into it.');
     } catch (err) {
       toast.error(err, 'Could not send your report.');
     } finally {
@@ -126,6 +152,46 @@ export default function ReportIssueDialog() {
               </button>
             </div>
 
+            {sentTicket ? (
+              <div className="mt-6 text-center">
+                <CheckCircle2 className="mx-auto w-10 h-10 text-emerald-500" />
+                <p className="mt-3 text-sm font-medium text-slate-900 dark:text-white">Report sent</p>
+                {sentTicket !== 'received' && (
+                  <>
+                    <p className="mt-1 text-xs text-slate-500">Your ticket number</p>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        try {
+                          await navigator.clipboard.writeText(sentTicket);
+                          setCopied(true);
+                          setTimeout(() => setCopied(false), 1400);
+                        } catch (_) {}
+                      }}
+                      className="mt-2 inline-flex items-center gap-2 h-10 px-4 rounded-xl bg-accent/20 text-slate-900 dark:text-accent font-mono text-base font-semibold tracking-wide cursor-pointer hover:bg-accent/30 transition"
+                      aria-label={`Copy ticket ${sentTicket}`}
+                    >
+                      {sentTicket}
+                      {copied ? <Check className="w-4 h-4 text-emerald-600" /> : <Copy className="w-4 h-4 opacity-60" />}
+                    </button>
+                  </>
+                )}
+                <p className="mt-3 text-xs text-slate-500 leading-relaxed">
+                  {email.trim() ? `We'll email ${email.trim()} when it's resolved.` : "You'll get a notification here when it's resolved."}
+                </p>
+                <div className="mt-6 flex justify-center gap-2">
+                  {user && (
+                    <Link href="/support" onClick={() => setOpen(false)} className={btn.secondary}>
+                      My reports
+                    </Link>
+                  )}
+                  <button type="button" onClick={() => setOpen(false)} className={btn.primary}>
+                    Done
+                  </button>
+                </div>
+              </div>
+            ) : (
+            <>
             <div className="mt-5 space-y-3.5">
               <div>
                 <label htmlFor="report-what" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
@@ -156,6 +222,28 @@ export default function ReportIssueDialog() {
                 </select>
               </div>
               <div>
+                <label htmlFor="report-email" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
+                  Email for updates <span className="text-slate-400 font-normal">(optional)</span>
+                </label>
+                <input
+                  id="report-email"
+                  type="email"
+                  autoComplete="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  maxLength={256}
+                  placeholder="you@example.com"
+                  aria-invalid={!emailOk}
+                  aria-describedby="report-email-hint"
+                  className={`${field} h-10 ${!emailOk ? 'border-red-400 focus:border-red-400 focus:ring-red-400/20' : ''}`}
+                />
+                <p id="report-email-hint" className={`mt-1 text-[11px] ${emailOk ? 'text-slate-500' : 'text-red-600 dark:text-red-400'}`}>
+                  {emailOk
+                    ? "We'll email you when it's resolved. Signed-in users also get an in-app notification."
+                    : 'That email address does not look right.'}
+                </p>
+              </div>
+              <div>
                 <label htmlFor="report-details" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
                   Details <span className="text-slate-400 font-normal">(optional)</span>
                 </label>
@@ -170,7 +258,7 @@ export default function ReportIssueDialog() {
                 />
               </div>
               {context && (
-                <p className="rounded-md bg-slate-50 dark:bg-white/[0.03] border border-slate-200 dark:border-white/10 p-2.5 font-mono text-[10px] text-slate-500 break-words max-h-20 overflow-y-auto">
+                <p className="rounded-md bg-slate-50 dark:bg-white/[0.03] border border-slate-200 dark:border-white/10 p-2.5 font-mono text-[10px] text-slate-500 break-words whitespace-pre-line max-h-24 overflow-y-auto">
                   Attached: {context}
                 </p>
               )}
@@ -181,11 +269,13 @@ export default function ReportIssueDialog() {
               <button type="button" onClick={() => setOpen(false)} className={btn.secondary}>
                 Cancel
               </button>
-              <button type="submit" disabled={sending || title.trim().length < 3} className={btn.primary}>
+              <button type="submit" disabled={sending || title.trim().length < 3 || !emailOk} className={btn.primary}>
                 {sending && <Loader2 className="w-4 h-4 animate-spin" />}
                 Send report
               </button>
             </div>
+            </>
+            )}
           </motion.form>
         </motion.div>
       )}

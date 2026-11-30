@@ -1268,3 +1268,107 @@ export async function fetchAdminLogs() {
 
 
 
+
+/* ------------------------------------------------------------------ */
+/* Publishing an audit report to Stellar (user pays the network fee)    */
+/* ------------------------------------------------------------------ */
+
+export interface PublishQuote {
+  digest: string;
+  xdr: string;
+  networkPassphrase: string;
+  feeXLM: number;
+  feeStroops: number;
+  resourceFeeStroops: number;
+  validUntilLedger: number;
+}
+
+export interface PublicationResult {
+  digest: string;
+  transactionHash: string;
+  contractId: string;
+  explorerUrl: string;
+  feeChargedStroops?: number | null;
+}
+
+function publishHeaders(): Record<string, string> {
+  const h: Record<string, string> = { 'Content-Type': 'application/json' };
+  try {
+    const token = sessionStorage.getItem('solace_auth_token') || localStorage.getItem('solace_auth_token');
+    if (token) h.Authorization = `Bearer ${token}`;
+  } catch (_) {}
+  return h;
+}
+
+/**
+ * Step 1: ask the server to build the publish transaction. Returns either a quote
+ * (fee the user's wallet will pay) or, if already published, the publication.
+ */
+export async function prepareAuditPublication(
+  auditId: string
+): Promise<{ published: true; publication: PublicationResult } | { published: false; quote: PublishQuote }> {
+  const res = await fetch(`${API_BASE_URL}/api/audit/${encodeURIComponent(auditId)}/publish/prepare`, {
+    method: 'POST',
+    headers: publishHeaders(),
+    credentials: 'include',
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || !data.success) throw new Error(data.error || 'Could not prepare the publish transaction.');
+  if (data.published) {
+    return {
+      published: true,
+      publication: { digest: data.digest, transactionHash: data.transactionHash || '', contractId: data.contractId || '', explorerUrl: data.explorerUrl || '' },
+    };
+  }
+  return {
+    published: false,
+    quote: {
+      digest: data.digest,
+      xdr: data.xdr,
+      networkPassphrase: data.networkPassphrase,
+      feeXLM: Number(data.feeXLM),
+      feeStroops: Number(data.feeStroops),
+      resourceFeeStroops: Number(data.resourceFeeStroops),
+      validUntilLedger: Number(data.validUntilLedger),
+    },
+  };
+}
+
+/** Step 2: the user signs (and pays) in Freighter, then the server verifies and submits. */
+export async function signAndSubmitAuditPublication(auditId: string, quote: PublishQuote, address: string): Promise<PublicationResult> {
+  let signResult: any;
+  try {
+    signResult = await signTransaction(quote.xdr, { networkPassphrase: quote.networkPassphrase, address });
+  } catch (err: any) {
+    const msg = err?.message || '';
+    throw new Error(/reject|declin|cancel/i.test(msg) ? 'Publishing was cancelled in Freighter. Nothing was charged.' : msg || 'Signing failed in Freighter.');
+  }
+  if (signResult?.error) {
+    const raw = signResult.error;
+    const msg = typeof raw === 'string' ? raw : raw?.message || 'Signing failed in Freighter.';
+    throw new Error(/reject|declin|cancel/i.test(msg) ? 'Publishing was cancelled in Freighter. Nothing was charged.' : msg);
+  }
+  const signedXdr: string = typeof signResult === 'string' ? signResult : signResult?.signedTxXdr || signResult?.signedTransaction;
+  if (!signedXdr) throw new Error('Freighter did not return a signed transaction.');
+
+  const res = await fetch(`${API_BASE_URL}/api/audit/${encodeURIComponent(auditId)}/publish/submit`, {
+    method: 'POST',
+    headers: publishHeaders(),
+    credentials: 'include',
+    body: JSON.stringify({ signedXdr }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (res.status === 202 && data.pending) {
+    throw new Error('Submitted to Stellar but not confirmed yet. Open the publish panel again in a minute to finish.');
+  }
+  if (!res.ok || !data.success || !/^[a-f0-9]{64}$/.test(data.digest || '')) {
+    throw new Error(data.error || 'Could not publish this report.');
+  }
+  return {
+    digest: data.digest,
+    transactionHash: data.transactionHash || '',
+    contractId: data.contractId || '',
+    explorerUrl: data.explorerUrl || '',
+    feeChargedStroops: data.feeChargedStroops ?? null,
+  };
+}

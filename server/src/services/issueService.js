@@ -12,6 +12,45 @@ const SEVERITIES = ['low', 'medium', 'high', 'critical'];
 
 const clip = (v, n) => (typeof v === 'string' ? v.slice(0, n) : null);
 
+/**
+ * Public ticket id shown to users and admins, e.g. SOL-7K2QXP.
+ * 6 characters from an alphabet without look-alikes (no 0/O, 1/I/L) gives
+ * ~887M combinations; uniqueness is also enforced by a unique index.
+ */
+const TICKET_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+export function newTicket(seed = null) {
+  const bytes = seed ? crypto.createHash('sha256').update(seed).digest() : crypto.randomBytes(6);
+  let out = '';
+  for (let i = 0; i < 6; i++) out += TICKET_ALPHABET[bytes[i] % TICKET_ALPHABET.length];
+  return `SOL-${out}`;
+}
+
+/** Give older issues (created before tickets existed) a stable ticket. */
+async function backfillTickets(rows) {
+  const missing = rows.filter((r) => !r.ticket);
+  if (!missing.length) return rows;
+  if (usePostgres) {
+    for (const r of missing) {
+      r.ticket = newTicket(r.id);
+      try {
+        await query('UPDATE issues SET ticket = $2 WHERE id = $1 AND ticket IS NULL', [r.id, r.ticket]);
+      } catch (_) {
+        r.ticket = newTicket();
+        await query('UPDATE issues SET ticket = $2 WHERE id = $1 AND ticket IS NULL', [r.id, r.ticket]).catch(() => {});
+      }
+    }
+  } else {
+    const all = readTable('issues');
+    for (const r of missing) {
+      r.ticket = newTicket(r.id);
+      const row = all.find((x) => x.id === r.id);
+      if (row) row.ticket = r.ticket;
+    }
+    writeTable('issues', all);
+  }
+  return rows;
+}
+
 export async function createIssue({
   source,
   kind = 'bug',
@@ -36,6 +75,7 @@ export async function createIssue({
     wallet_address: clip(walletAddress, 56),
     email: clip(email, 256),
     fingerprint: clip(fingerprint, 256),
+    ticket: newTicket(),
   };
 
   if (usePostgres) {
@@ -47,13 +87,24 @@ export async function createIssue({
       );
       if (existing.rows[0]) return existing.rows[0];
     }
-    const res = await query(
-      `INSERT INTO issues (id, source, kind, severity, title, description, page, wallet_address, email, fingerprint,
-                           occurrences, status, created_at, updated_at, last_seen_at)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,1,'open',$11,$11,$11) RETURNING *`,
-      [row.id, row.source, row.kind, row.severity, row.title, row.description, row.page, row.wallet_address, row.email, row.fingerprint, now],
-    );
-    return res.rows[0];
+    for (let attempt = 0; ; attempt++) {
+      try {
+        const res = await query(
+          `INSERT INTO issues (id, source, kind, severity, title, description, page, wallet_address, email, fingerprint,
+                               occurrences, status, created_at, updated_at, last_seen_at, ticket)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,1,'open',$11,$11,$11,$12) RETURNING *`,
+          [row.id, row.source, row.kind, row.severity, row.title, row.description, row.page, row.wallet_address, row.email, row.fingerprint, now, row.ticket],
+        );
+        return res.rows[0];
+      } catch (err) {
+        // Ticket collision (unique index): draw a new one and retry.
+        if (attempt < 3 && /idx_issues_ticket|duplicate key/i.test(err.message)) {
+          row.ticket = newTicket();
+          continue;
+        }
+        throw err;
+      }
+    }
   }
 
   const issues = readTable('issues');
@@ -78,12 +129,56 @@ export async function listIssues({ status = null, limit = 200 } = {}) {
     const res = status
       ? await query('SELECT * FROM issues WHERE status = $1 ORDER BY last_seen_at DESC LIMIT $2', [status, limit])
       : await query('SELECT * FROM issues ORDER BY last_seen_at DESC LIMIT $1', [limit]);
-    return res.rows;
+    return backfillTickets(res.rows);
   }
-  return readTable('issues')
-    .filter((i) => !status || i.status === status)
-    .sort((a, b) => new Date(b.last_seen_at) - new Date(a.last_seen_at))
-    .slice(0, limit);
+  return backfillTickets(
+    readTable('issues')
+      .filter((i) => !status || i.status === status)
+      .sort((a, b) => new Date(b.last_seen_at) - new Date(a.last_seen_at))
+      .slice(0, limit),
+  );
+}
+
+/** Reports filed by one wallet (for the user's own "My reports" view). */
+export async function listIssuesForReporter(walletAddress, limit = 100) {
+  if (!walletAddress) return [];
+  if (usePostgres) {
+    const res = await query(
+      `SELECT id, ticket, kind, severity, title, description, page, status, resolution_note, email, created_at, updated_at, resolved_at
+       FROM issues WHERE wallet_address = $1 AND source = 'user' ORDER BY created_at DESC LIMIT $2`,
+      [walletAddress, limit],
+    );
+    return backfillTickets(res.rows);
+  }
+  return backfillTickets(
+    readTable('issues')
+      .filter((i) => i.wallet_address === walletAddress && i.source === 'user')
+      .sort((a, b) => new Date(b.created_at) - new Date(a.created_at))
+      .slice(0, limit),
+  );
+}
+
+/** Record what happened to the "issue resolved" email (sent / skipped / failed: reason). */
+export async function setIssueEmailStatus(id, emailStatus) {
+  const v = clip(emailStatus, 128);
+  if (usePostgres) {
+    await query('UPDATE issues SET email_status = $2 WHERE id = $1', [id, v]);
+    return;
+  }
+  const issues = readTable('issues');
+  const issue = issues.find((i) => i.id === id);
+  if (issue) {
+    issue.email_status = v;
+    writeTable('issues', issues);
+  }
+}
+
+export async function getIssueById(id) {
+  if (usePostgres) {
+    const res = await query('SELECT * FROM issues WHERE id = $1 LIMIT 1', [id]);
+    return res.rows[0] || null;
+  }
+  return readTable('issues').find((i) => i.id === id) || null;
 }
 
 export async function countOpenIssues() {
@@ -106,11 +201,12 @@ export async function updateIssue(id, { status, note, actor }) {
 
   if (usePostgres) {
     const res = await query(
-      `UPDATE issues SET status = $2, resolution_note = COALESCE($3, resolution_note), resolved_by = $4, updated_at = $5
+      `UPDATE issues SET status = $2, resolution_note = COALESCE($3, resolution_note), resolved_by = $4, updated_at = $5,
+              resolved_at = $6
        WHERE id = $1 RETURNING *`,
-      [id, status, resolution, resolvedBy, now],
+      [id, status, resolution, resolvedBy, now, status === 'resolved' ? now : null],
     );
-    return res.rows[0] || null;
+    return res.rows[0] ? (await backfillTickets([res.rows[0]]))[0] : null;
   }
   const issues = readTable('issues');
   const issue = issues.find((i) => i.id === id);
@@ -118,7 +214,8 @@ export async function updateIssue(id, { status, note, actor }) {
   issue.status = status;
   if (resolution) issue.resolution_note = resolution;
   issue.resolved_by = resolvedBy;
+  issue.resolved_at = status === 'resolved' ? now : null;
   issue.updated_at = now;
   writeTable('issues', issues);
-  return issue;
+  return (await backfillTickets([issue]))[0];
 }

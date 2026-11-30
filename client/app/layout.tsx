@@ -11,6 +11,7 @@ import { ToastProvider } from '../context/ToastContext';
 import NavProgress from '../components/layout/NavProgress';
 import PresenceBeacon from '../components/layout/PresenceBeacon';
 import TermsGate from '../components/auth/TermsGate';
+import CookieConsent from '../components/layout/CookieConsent';
 const ReportIssueDialog = dynamic(() => import('../components/layout/ReportIssueDialog'), { ssr: false });
 
 const sans = Inter({ subsets: ['latin'], variable: '--font-sans', display: 'swap' });
@@ -75,6 +76,7 @@ export default function RootLayout({
             <PresenceBeacon />
             <ReportIssueDialog />
             <TermsGate />
+            <CookieConsent />
             <Navbar />
             <div className="flex-grow w-full max-w-full overflow-x-hidden">
               {children}

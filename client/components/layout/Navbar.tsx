@@ -33,6 +33,7 @@ import {
   Coins,
   Receipt,
   MessageSquareWarning,
+  LifeBuoy,
   User,
 } from 'lucide-react';
 import { connectWallet, detectWalletNetwork, CONTRACT_ID } from '../../utils/solaceService';
@@ -40,6 +41,8 @@ import { useWallet } from '../../context/WalletContext';
 import { useToast } from '../../context/ToastContext';
 import PricingModal from '../pricing/PricingModal';
 import { openReportIssue } from './ReportIssueDialog';
+import NotificationBell from './NotificationBell';
+import { hasConsent } from '../../lib/consent';
 export default function Navbar() {
   const pathname = usePathname();
   const router = useRouter();
@@ -127,10 +130,10 @@ export default function Navbar() {
     setTheme(next);
     if (next === 'dark') {
       document.documentElement.classList.add('dark');
-      localStorage.setItem('solace-theme', 'dark');
+      if (hasConsent('preferences')) localStorage.setItem('solace-theme', 'dark');
     } else {
       document.documentElement.classList.remove('dark');
-      localStorage.setItem('solace-theme', 'light');
+      if (hasConsent('preferences')) localStorage.setItem('solace-theme', 'light');
     }
   };
 
@@ -265,6 +268,8 @@ export default function Navbar() {
             Testnet
           </button>
 
+          <NotificationBell />
+
           {walletKey ? (
             /* Account menu: credits + address, everything else lives inside */
             <div className="relative" ref={accountMenuRef}>
@@ -302,6 +307,7 @@ export default function Navbar() {
                     { label: 'Buy credits', icon: Coins, onClick: () => setShowPricingModal(true) },
                     { label: 'Credit history', icon: Receipt, onClick: () => router.push('/credits') },
                     { label: 'Report a problem', icon: MessageSquareWarning, onClick: () => openReportIssue() },
+                    { label: 'My reports', icon: LifeBuoy, onClick: () => router.push('/support') },
                     { label: 'Account & session', icon: User, onClick: () => setShowWalletModal(true) },
                     {
                       label: 'Search audit by hash',

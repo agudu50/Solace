@@ -7,7 +7,9 @@ import {
   isValidStellarAddress,
   normalizeWallet,
 } from '../services/userService.js';
-import { listIssues, updateIssue, ISSUE_STATUSES } from '../services/issueService.js';
+import { listIssues, updateIssue, ISSUE_STATUSES, getIssueById, setIssueEmailStatus } from '../services/issueService.js';
+import { createNotification } from '../services/notificationService.js';
+import { sendIssueResolvedEmail } from '../services/mailService.js';
 import { getPresence, getMetrics } from '../services/telemetryService.js';
 import { logAdminAction, getAdminAuditLogs } from '../services/auditLogService.js';
 import { readTable, query, usePostgres } from '../db/db.js';
@@ -422,8 +424,35 @@ export async function updateIssueHandler(req, res) {
       return res.status(400).json({ success: false, error: 'Add a short resolution note before resolving.' });
     }
     const actor = req.user.address || req.user.email || req.user.id;
+    const before = await getIssueById(req.params.id);
+    if (!before) return res.status(404).json({ success: false, error: 'Issue not found.' });
     const issue = await updateIssue(req.params.id, { status, note, actor });
     if (!issue) return res.status(404).json({ success: false, error: 'Issue not found.' });
+
+    // Tell the reporter, only when the status actually changes.
+    if (before.status !== status && issue.source === 'user') {
+      const ticket = issue.ticket || issue.id;
+      if (issue.wallet_address) {
+        await createNotification({
+          walletAddress: issue.wallet_address,
+          type: status === 'resolved' ? 'issue_resolved' : 'issue_updated',
+          title: status === 'resolved' ? `${ticket} resolved` : status === 'in_progress' ? `${ticket} is being looked at` : `${ticket} reopened`,
+          body:
+            status === 'resolved'
+              ? `"${issue.title}": ${issue.resolution_note || 'Resolved by the Solace team.'}`
+              : status === 'in_progress'
+                ? `An administrator is working on "${issue.title}".`
+                : `"${issue.title}" was reopened.`,
+          link: '/support',
+          meta: { issueId: issue.id, ticket, status },
+        }).catch((e) => console.warn('[Issues] Notification failed:', e.message));
+      }
+      if (status === 'resolved') {
+        const emailStatus = await sendIssueResolvedEmail(issue);
+        await setIssueEmailStatus(issue.id, emailStatus).catch(() => {});
+        issue.email_status = emailStatus;
+      }
+    }
 
     await logAdminAction({
       actorWallet: actor,

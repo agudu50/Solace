@@ -14,7 +14,9 @@
     "role": "super_admin",
     "status": "active",
     "created_at": "2026-11-11T20:18:49.108Z",
-    "updated_at": "2026-11-11T20:37:22.407Z",
-    "last_login_at": "2026-11-11T20:37:22.407Z"
+    "updated_at": "2026-11-30T11:01:20.449Z",
+    "last_login_at": "2026-11-30T10:59:21.281Z",
+    "terms_version": "2026-11-30",
+    "terms_accepted_at": "2026-11-30T11:01:20.449Z"
   }
 ]

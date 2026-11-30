@@ -134,5 +134,29 @@
     "network": "testnet",
     "is_primary": true,
     "verified_at": "2026-11-29T21:48:54.529Z"
+  },
+  {
+    "id": "wa_ac907a63be48e86ace87ff36",
+    "user_id": "usr_02d08a448af13e40069c4d710f7dc6e5",
+    "wallet_address": "GCTWRUNJXA3VEB5CVAGQEBX6CZL2IZG47RJN7KO3RBB3RSJ3NR6IF4QO",
+    "network": "testnet",
+    "is_primary": true,
+    "verified_at": "2026-11-30T13:05:44.145Z"
+  },
+  {
+    "id": "wa_9595f6dc1cf07b4afa239470",
+    "user_id": "usr_af00d1589af6664fec5435ddbbe031e8",
+    "wallet_address": "GCLUKUEA5ADS3SG5AKWTWJLMLWLRPRWEO4L3TCKYXZ35FQHCD6NNZZKC",
+    "network": "testnet",
+    "is_primary": true,
+    "verified_at": "2026-11-30T13:05:44.148Z"
+  },
+  {
+    "id": "wa_98fea60fdebee8d5b1e8337c",
+    "user_id": "usr_2aa34805b2fbf9dbc91dfabbfb7f96fa",
+    "wallet_address": "GDTCZCQ5WR5ZJHL6J4QMN327LCVETL6LN2G64SLVPNMTLV6U4KYYUMHA",
+    "network": "testnet",
+    "is_primary": true,
+    "verified_at": "2026-11-30T13:05:44.169Z"
   }
 ]

@@ -20,6 +20,7 @@ import {
 } from '../utils/solaceService';
 import NetworkSwitchModal from '../components/auth/NetworkSwitchModal';
 import { useToast } from './ToastContext';
+import { hasConsent } from '../lib/consent';
 
 const CREDITS_API = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000';
 
@@ -139,6 +140,10 @@ export function WalletProvider({
         }
       }
     });
+    // New notification for this wallet (content-free ping; the bell fetches details with the session).
+    es.addEventListener('notify', () => {
+      window.dispatchEvent(new CustomEvent('solace-notify'));
+    });
     // EventSource reconnects on its own after network errors.
     return () => es.close();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -213,8 +218,11 @@ export function WalletProvider({
   const syncNetworkToStorageAndCookies = useCallback((net: 'testnet' | 'mainnet') => {
     if (typeof window === 'undefined') return;
     try {
-      localStorage.setItem('solace-network', 'testnet');
-      document.cookie = `solace_network=testnet; path=/; max-age=31536000; SameSite=Lax`;
+      // Preference storage: only with consent (the app always runs on testnet anyway).
+      if (hasConsent('preferences')) {
+        localStorage.setItem('solace-network', 'testnet');
+        document.cookie = `solace_network=testnet; path=/; max-age=31536000; SameSite=Lax`;
+      }
     } catch (_) {}
   }, []);
 
@@ -245,8 +253,11 @@ export function WalletProvider({
   // Initial client hydration check and live wallet watcher
   useEffect(() => {
     try {
-      localStorage.setItem('solace-network', 'testnet');
-      document.cookie = `solace_network=testnet; path=/; max-age=31536000; SameSite=Lax`;
+      // Preference storage: only with consent (the app always runs on testnet anyway).
+      if (hasConsent('preferences')) {
+        localStorage.setItem('solace-network', 'testnet');
+        document.cookie = `solace_network=testnet; path=/; max-age=31536000; SameSite=Lax`;
+      }
       setNetworkState('testnet');
     } catch (_) {}
 

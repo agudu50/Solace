@@ -33,7 +33,14 @@ import {
 } from 'lucide-react';
 import { SAMPLE_SOROBAN_CONTRACT } from '../../lib/constants';
 import { useWallet } from '../../context/WalletContext';
-import { signAndPayAuditFee, fetchUserCreditBalance, purchaseCreditPackage } from '../../utils/solaceService';
+import {
+  signAndPayAuditFee,
+  fetchUserCreditBalance,
+  purchaseCreditPackage,
+  prepareAuditPublication,
+  signAndSubmitAuditPublication,
+  type PublishQuote,
+} from '../../utils/solaceService';
 import { Chip, Panel, PanelHeader } from '../../components/dashboard/Panel';
 import type { RiskBar } from '../../components/dashboard/RiskChart3D';
 
@@ -127,6 +134,13 @@ interface AuditReport {
   consensus?: ConsensusAnalysis;
   models?: ModelAuditResult[];
   attackSurface?: AttackSurfaceEntry[];
+}
+
+interface PublishedAudit {
+  digest: string;
+  transactionHash: string;
+  contractId: string;
+  explorerUrl: string;
 }
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000';
@@ -294,6 +308,12 @@ export default function AuditStudioPage() {
   const [editorMode, setEditorMode] = useState<'COLORED' | 'EDIT'>('COLORED');
   const [loading, setLoading] = useState<boolean>(false);
   const [report, setReport] = useState<AuditReport | null>(null);
+  const [auditId, setAuditId] = useState<string | null>(null);
+  const [publishing, setPublishing] = useState<boolean>(false);
+  const [publishConsent, setPublishConsent] = useState<boolean>(false);
+  const [publishError, setPublishError] = useState<string>('');
+  const [publishedAudit, setPublishedAudit] = useState<PublishedAudit | null>(null);
+  const [publishQuote, setPublishQuote] = useState<PublishQuote | null>(null);
   const [selectedModelTab, setSelectedModelTab] = useState<'CONSENSUS' | 'GEMINI' | 'OPENAI' | 'ANTHROPIC' | 'OPENROUTER' | 'MATRIX'>('CONSENSUS');
   const [contractHash, setContractHash] = useState<string>('');
   const [error, setError] = useState<string>('');
@@ -449,6 +469,8 @@ export default function AuditStudioPage() {
       let reportToSet: AuditReport | null = null;
       let anchorToSet: any = null;
       let feeReceiptToSet: any = null;
+      let auditIdToSet: string | null = null;
+      let publishedAuditToSet: PublishedAudit | null = null;
       let isPost = false;
 
       if (!activeAddress) {
@@ -456,6 +478,8 @@ export default function AuditStudioPage() {
         setReport(null);
         setFeeReceipt(null);
         setAnchorResult(null);
+        setAuditId(null);
+        setPublishedAudit(null);
         return;
       }
 
@@ -472,6 +496,8 @@ export default function AuditStudioPage() {
           if (parsed.report) reportToSet = parsed.report;
           if (parsed.anchorResult) anchorToSet = parsed.anchorResult;
           if (parsed.feeReceipt) feeReceiptToSet = parsed.feeReceipt;
+          if (parsed.auditId) auditIdToSet = parsed.auditId;
+          if (parsed.publishedAudit) publishedAuditToSet = parsed.publishedAudit;
           if (parsed.auditType) isPost = parsed.auditType === 'POST_DEPLOYMENT';
         }
       }
@@ -504,6 +530,8 @@ export default function AuditStudioPage() {
           if (!feeReceiptToSet && matched.feeReceipt?.payer === activeAddress) {
             feeReceiptToSet = matched.feeReceipt;
           }
+          if (!auditIdToSet && matched.auditId) auditIdToSet = matched.auditId;
+          if (!publishedAuditToSet && matched.publishedAudit) publishedAuditToSet = matched.publishedAudit;
           if (matched.auditType) isPost = matched.auditType === 'POST_DEPLOYMENT';
         }
       }
@@ -513,6 +541,10 @@ export default function AuditStudioPage() {
       if (reportToSet) setReport(reportToSet);
       if (anchorToSet) setAnchorResult(anchorToSet);
       if (feeReceiptToSet) setFeeReceipt(feeReceiptToSet);
+      setAuditId(auditIdToSet);
+      setPublishedAudit(publishedAuditToSet);
+      setPublishConsent(false);
+      setPublishError('');
       setIsPostDeployment(isPost);
     } catch (_) {}
   }, [walletKey, user]);
@@ -660,7 +692,8 @@ export default function AuditStudioPage() {
     hashOverride?: string,
     providedFileName?: string,
     anchorData?: { transactionHash: string; contractId: string; explorerUrl: string } | null,
-    feeReceiptData?: any
+    feeReceiptData?: any,
+    publicationData?: { auditId: string | null; publishedAudit: PublishedAudit | null }
   ) => {
     try {
       if (!code.trim()) {
@@ -757,6 +790,8 @@ export default function AuditStudioPage() {
         report: effectiveReport || null,
         anchorResult: effectiveAnchor || null,
         feeReceipt: effectiveFeeReceipt || null,
+        auditId: publicationData ? publicationData.auditId : auditId,
+        publishedAudit: publicationData ? publicationData.publishedAudit : publishedAudit,
         wallet: walletKey || user?.address || '',
       };
 
@@ -813,20 +848,30 @@ export default function AuditStudioPage() {
       setContractHash(existingAudit.hash);
       setAnchorResult(existingAudit.anchorResult || null);
       setFeeReceipt(existingAudit.feeReceipt || null);
+      setAuditId(existingAudit.auditId || null);
+      setPublishedAudit(existingAudit.publishedAudit || null);
+      setPublishConsent(false);
       await syncActiveContract(
         SAMPLE_SOROBAN_CONTRACT,
         existingReport,
         existingAudit.hash,
         'soroban_vault.rs',
         existingAudit.anchorResult || null,
-        existingAudit.feeReceipt || null
+        existingAudit.feeReceipt || null,
+        { auditId: existingAudit.auditId || null, publishedAudit: existingAudit.publishedAudit || null }
       );
     } else {
       setReport(null);
       setContractHash('');
       setAnchorResult(null);
       setFeeReceipt(null);
-      await syncActiveContract(SAMPLE_SOROBAN_CONTRACT, null, undefined, 'soroban_vault.rs');
+      setAuditId(null);
+      setPublishedAudit(null);
+      setPublishConsent(false);
+      await syncActiveContract(SAMPLE_SOROBAN_CONTRACT, null, undefined, 'soroban_vault.rs', null, null, {
+        auditId: null,
+        publishedAudit: null,
+      });
     }
   };
 
@@ -902,20 +947,30 @@ impl SolaceContract {
       setContractHash(existingAudit.hash);
       setAnchorResult(existingAudit.anchorResult || null);
       setFeeReceipt(existingAudit.feeReceipt || null);
+      setAuditId(existingAudit.auditId || null);
+      setPublishedAudit(existingAudit.publishedAudit || null);
+      setPublishConsent(false);
       await syncActiveContract(
         solaceCode,
         existingReport,
         existingAudit.hash,
         'solace_core.rs',
         existingAudit.anchorResult || null,
-        existingAudit.feeReceipt || null
+        existingAudit.feeReceipt || null,
+        { auditId: existingAudit.auditId || null, publishedAudit: existingAudit.publishedAudit || null }
       );
     } else {
       setReport(null);
       setContractHash('');
       setAnchorResult(null);
       setFeeReceipt(null);
-      await syncActiveContract(solaceCode, null, undefined, 'solace_core.rs');
+      setAuditId(null);
+      setPublishedAudit(null);
+      setPublishConsent(false);
+      await syncActiveContract(solaceCode, null, undefined, 'solace_core.rs', null, null, {
+        auditId: null,
+        publishedAudit: null,
+      });
     }
   };
 
@@ -925,6 +980,10 @@ impl SolaceContract {
     setContractHash('');
     setAnchorResult(null);
     setFeeReceipt(null);
+    setAuditId(null);
+    setPublishedAudit(null);
+    setPublishConsent(false);
+    setPublishError('');
     setError('');
     try {
       localStorage.removeItem('solace-active-contract-audit');
@@ -968,20 +1027,30 @@ impl SolaceContract {
           setContractHash(matchedAudit.hash);
           setAnchorResult(matchedAudit.anchorResult || null);
           setFeeReceipt(matchedAudit.feeReceipt || null);
+          setAuditId(matchedAudit.auditId || null);
+          setPublishedAudit(matchedAudit.publishedAudit || null);
+          setPublishConsent(false);
           await syncActiveContract(
             text,
             existingReport,
             matchedAudit.hash,
             fileName,
             matchedAudit.anchorResult || null,
-            matchedAudit.feeReceipt || null
+            matchedAudit.feeReceipt || null,
+            { auditId: matchedAudit.auditId || null, publishedAudit: matchedAudit.publishedAudit || null }
           );
         } else {
           setReport(null);
           setContractHash('');
           setAnchorResult(null);
           setFeeReceipt(null);
-          await syncActiveContract(text, null, undefined, fileName);
+          setAuditId(null);
+          setPublishedAudit(null);
+          setPublishConsent(false);
+          await syncActiveContract(text, null, undefined, fileName, null, null, {
+            auditId: null,
+            publishedAudit: null,
+          });
         }
       }
     };
@@ -1011,6 +1080,10 @@ impl SolaceContract {
     setContractHash('');
     setAnchorResult(null);
     setFeeReceipt(null);
+    setAuditId(null);
+    setPublishedAudit(null);
+    setPublishConsent(false);
+    setPublishError('');
     setAuditStep('Calculating contract cryptographic hash...');
 
     try {
@@ -1082,8 +1155,14 @@ impl SolaceContract {
         return;
       }
       if (data.success) {
+        resolvedHash = data.contractHash || resolvedHash;
+        setContractHash(resolvedHash);
         const auditReport = data.data || data.report;
         setReport(auditReport);
+        setAuditId(data.auditId || null);
+        setPublishedAudit(null);
+        setPublishError('');
+        setPublishConsent(false);
 
         if (data.creditBalance) {
           setUserCredits(data.creditBalance);
@@ -1144,6 +1223,8 @@ impl SolaceContract {
             vulnerabilities: auditReport.vulnerabilities || [],
             codeSnippet: codeSnippet,
             report: auditReport,
+            auditId: data.auditId || null,
+            publishedAudit: null,
             anchorResult: verifiedAnchor,
             feeReceipt: resolvedFeeReceipt,
           };
@@ -1158,7 +1239,8 @@ impl SolaceContract {
           resolvedHash,
           name,
           verifiedAnchor,
-          resolvedFeeReceipt
+          resolvedFeeReceipt,
+          { auditId: data.auditId || null, publishedAudit: null }
         );
 
         // Broadcast to all pages and tabs immediately
@@ -1182,6 +1264,64 @@ impl SolaceContract {
     navigator.clipboard.writeText(contractHash);
     setCopiedHash(true);
     setTimeout(() => setCopiedHash(false), 2000);
+  };
+
+  // Publishing is two steps: get a quote (the exact network fee the user's
+  // wallet will pay), then sign & pay in Freighter. Solace co-signs only the
+  // auditor authorization, so the record still proves Solace produced it.
+  const persistPublication = async (publication: PublishedAudit) => {
+    setPublishedAudit(publication);
+    setPublishConsent(false);
+    setPublishQuote(null);
+    try {
+      const history: any[] = JSON.parse(localStorage.getItem('solace_audit_history') || '[]');
+      localStorage.setItem(
+        'solace_audit_history',
+        JSON.stringify(history.map((item) => (item.auditId === auditId ? { ...item, publishedAudit: publication } : item)))
+      );
+    } catch (storageError) {
+      console.error('Could not save published report details to local history.', storageError);
+    }
+    await syncActiveContract(codeSnippet, report, contractHash, undefined, anchorResult, feeReceipt, { auditId, publishedAudit: publication });
+  };
+
+  const handlePublishAudit = async () => {
+    if (!auditId || !publishConsent || publishing || publishedAudit) return;
+    setPublishing(true);
+    setPublishError('');
+    try {
+      const prepared = await prepareAuditPublication(auditId);
+      if (prepared.published) {
+        await persistPublication(prepared.publication);
+      } else {
+        setPublishQuote(prepared.quote);
+      }
+    } catch (err: any) {
+      setPublishError(err?.message || 'Could not prepare publishing right now.');
+    } finally {
+      setPublishing(false);
+    }
+  };
+
+  const handleConfirmPublish = async () => {
+    if (!auditId || !publishQuote || publishing) return;
+    const payer = walletKey || user?.address || '';
+    if (!payer) {
+      setPublishError('Connect your Stellar wallet to pay the network fee.');
+      return;
+    }
+    setPublishing(true);
+    setPublishError('');
+    try {
+      const publication = await signAndSubmitAuditPublication(auditId, publishQuote, payer);
+      await persistPublication(publication);
+    } catch (err: any) {
+      setPublishError(err?.message || 'Could not publish this audit right now.');
+      // A signed quote expires (~10 min); fetch a fresh one next time.
+      setPublishQuote(null);
+    } finally {
+      setPublishing(false);
+    }
   };
 
   const lineCount = codeSnippet ? codeSnippet.split('\n').length : 0;
@@ -1688,6 +1828,17 @@ impl SolaceContract {
                       onCopyHash={handleCopyHash}
                       feeReceipt={feeReceipt}
                       available={available}
+                      auditId={auditId}
+                      publishedAudit={publishedAudit}
+                      publishing={publishing}
+                      publishConsent={publishConsent}
+                      publishError={publishError}
+                      onPublish={() => void handlePublishAudit()}
+                      publishQuote={publishQuote}
+                      payerAddress={walletKey || user?.address || ''}
+                      onConfirmPublish={() => void handleConfirmPublish()}
+                      onCancelPublish={() => setPublishQuote(null)}
+                      onPublishConsentChange={setPublishConsent}
                     />
                   )}
                 </AnimatePresence>
@@ -1785,6 +1936,17 @@ function ReportView({
   onCopyHash,
   feeReceipt,
   available,
+  auditId,
+  publishedAudit,
+  publishing,
+  publishConsent,
+  publishError,
+  onPublish,
+  onPublishConsentChange,
+  publishQuote,
+  payerAddress,
+  onConfirmPublish,
+  onCancelPublish,
 }: {
   report: AuditReport;
   selectedModelTab: ModelTab;
@@ -1795,6 +1957,17 @@ function ReportView({
   onCopyHash: () => void;
   feeReceipt: { payer: string; transactionHash?: string } | null;
   available: number;
+  auditId: string | null;
+  publishedAudit: PublishedAudit | null;
+  publishing: boolean;
+  publishConsent: boolean;
+  publishError: string;
+  onPublish: () => void;
+  onPublishConsentChange: (value: boolean) => void;
+  publishQuote: PublishQuote | null;
+  payerAddress: string;
+  onConfirmPublish: () => void;
+  onCancelPublish: () => void;
 }) {
   // Match strictly by provider: the dedicated OpenRouter engine may itself run a
   // GPT or Claude model, and must not be mistaken for the OpenAI/Anthropic engines.
@@ -2101,6 +2274,127 @@ function ReportView({
                 </motion.div>
               </>
             )}
+
+            <motion.section
+              variants={fadeUp}
+              className="rounded-md border border-slate-200 dark:border-white/10 bg-slate-50/70 dark:bg-white/[0.025] p-4 space-y-3"
+            >
+              <div>
+                <p className="text-sm font-medium text-slate-900 dark:text-white">Share this audit</p>
+                <p className="mt-1 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
+                  Optional. Publishing shares the summary, findings, and AI-suggested fixes on a public page. Your contract source and attack walkthrough are not included.
+                  A fingerprint of the report is recorded on Stellar, signed by Solace as the auditor.
+                </p>
+                <p className="mt-1.5 text-[11px] leading-relaxed text-slate-500">
+                  Your wallet pays the Stellar network fee (about 1.3 XLM, mostly storage rent for the on-chain record). Solace charges nothing extra,
+                  and you see the exact amount before signing.
+                </p>
+              </div>
+
+              {publishedAudit ? (
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs">
+                  <Link
+                    href={`/reports/public/${publishedAudit.digest}`}
+                    className="inline-flex items-center gap-1.5 font-medium text-slate-900 dark:text-white hover:text-accent"
+                  >
+                    <Check className="w-3.5 h-3.5 text-emerald-500" />
+                    Open public report
+                  </Link>
+                  {publishedAudit.explorerUrl && (
+                    <a
+                      href={publishedAudit.explorerUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1.5 text-slate-500 hover:text-slate-900 dark:hover:text-white"
+                    >
+                      View Stellar record <ExternalLink className="w-3 h-3" />
+                    </a>
+                  )}
+                  <span className="font-mono text-[10px] text-slate-400">{publishedAudit.digest.slice(0, 12)}…</span>
+                </div>
+              ) : (
+                <>
+                  {!auditId && (
+                    <p className="text-xs text-amber-700 dark:text-amber-300">
+                      This report was not saved to your account, so it cannot be published.
+                    </p>
+                  )}
+                  <label className="flex items-start gap-2 text-xs text-slate-600 dark:text-slate-400">
+                    <input
+                      type="checkbox"
+                      checked={publishConsent}
+                      onChange={(event) => onPublishConsentChange(event.target.checked)}
+                      disabled={!auditId || publishing}
+                      className="mt-0.5 accent-[#FDDA24]"
+                    />
+                    <span>I understand this information will be public and the Stellar fingerprint cannot be removed.</span>
+                  </label>
+                  {publishError && (
+                    <p role="alert" className="text-xs text-red-600 dark:text-red-400">{publishError}</p>
+                  )}
+                  {publishQuote ? (
+                    <div className="rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#141414] p-3.5 space-y-3">
+                      <div className="flex items-baseline justify-between gap-3">
+                        <span className="text-xs text-slate-500">Network fee (paid from your wallet)</span>
+                        <span className="text-lg font-semibold tabular-nums text-slate-900 dark:text-white">
+                          {publishQuote.feeXLM.toLocaleString(undefined, { maximumFractionDigits: 4 })} XLM
+                        </span>
+                      </div>
+                      <dl className="space-y-1 text-[11px] text-slate-500">
+                        <div className="flex justify-between gap-3">
+                          <dt>Storage rent &amp; resources</dt>
+                          <dd className="tabular-nums">{(publishQuote.resourceFeeStroops / 1e7).toLocaleString(undefined, { maximumFractionDigits: 7 })} XLM</dd>
+                        </div>
+                        <div className="flex justify-between gap-3">
+                          <dt>Inclusion fee</dt>
+                          <dd className="tabular-nums">
+                            {((publishQuote.feeStroops - publishQuote.resourceFeeStroops) / 1e7).toLocaleString(undefined, { maximumFractionDigits: 7 })} XLM
+                          </dd>
+                        </div>
+                        <div className="flex justify-between gap-3">
+                          <dt>Paid by</dt>
+                          <dd className="font-mono">{payerAddress ? `${payerAddress.slice(0, 6)}…${payerAddress.slice(-6)}` : 'Your wallet'}</dd>
+                        </div>
+                        <div className="flex justify-between gap-3">
+                          <dt>Network</dt>
+                          <dd>Stellar Testnet</dd>
+                        </div>
+                      </dl>
+                      <p className="text-[11px] leading-relaxed text-slate-500">
+                        This is the most you can be charged; the final fee can be slightly lower. The quote is valid for about 10 minutes.
+                      </p>
+                      <div className="flex flex-wrap gap-2">
+                        <button
+                          type="button"
+                          onClick={onConfirmPublish}
+                          disabled={publishing}
+                          className={`${btn.primary} h-9 px-3 text-xs disabled:opacity-50 disabled:cursor-not-allowed`}
+                        >
+                          {publishing ? 'Waiting for Freighter…' : 'Sign & pay in Freighter'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={onCancelPublish}
+                          disabled={publishing}
+                          className={`${btn.secondary} h-9 px-3 text-xs`}
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={onPublish}
+                      disabled={!auditId || !publishConsent || publishing}
+                      className={`${btn.primary} h-9 px-3 text-xs disabled:opacity-50 disabled:cursor-not-allowed`}
+                    >
+                      {publishing ? 'Preparing…' : 'Review publishing fee'}
+                    </button>
+                  )}
+                </>
+              )}
+            </motion.section>
           </motion.div>
         </AnimatePresence>
       </div>

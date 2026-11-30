@@ -488,7 +488,8 @@ export async function evaluatorSignHandler(req, res) {
 
     const kp = Keypair.fromSecret(AUDITOR_SECRET);
     const sigBuffer = kp.sign(Buffer.from(challenge.message, 'utf8'));
-    const signature = sigBuffer.toString('hex');
+    // stellar-sdk 17 returns a Uint8Array; wrap it so 'hex' encoding works.
+    const signature = Buffer.from(sigBuffer).toString('hex');
 
     res.json({
       success: true,

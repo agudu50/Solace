@@ -776,6 +776,7 @@ function IssuesTab({ issues, setIssues }: { issues: Issue[]; setIssues: React.Di
   const [expanded, setExpanded] = useState<string | null>(null);
   const [notes, setNotes] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState<string | null>(null);
+  const [source, setSource] = useState<'all' | 'user' | 'system'>('user');
 
   const counts = {
     open: issues.filter((i) => i.status === 'open').length,
@@ -786,7 +787,11 @@ function IssuesTab({ issues, setIssues }: { issues: Issue[]; setIssues: React.Di
   const shown = issues.filter(
     (i) =>
       (filter === 'all' || i.status === filter) &&
-      (!q || `${i.title} ${i.description || ''} ${i.page || ''} ${i.wallet_address || ''} ${i.email || ''}`.toLowerCase().includes(q.toLowerCase())),
+      (source === 'all' || i.source === source) &&
+      (!q ||
+        `${i.ticket || ''} ${i.title} ${i.description || ''} ${i.page || ''} ${i.wallet_address || ''} ${i.email || ''}`
+          .toLowerCase()
+          .includes(q.toLowerCase().trim())),
   );
 
   const move = async (issue: Issue, status: IssueStatus) => {
@@ -816,7 +821,7 @@ function IssuesTab({ issues, setIssues }: { issues: Issue[]; setIssues: React.Di
           <h2 className="text-[15px] font-medium tracking-tight text-slate-900 dark:text-white flex-1">Issues queue</h2>
           <div className="relative sm:w-64">
             <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search issues" aria-label="Search issues" className={`${input} h-9 pl-9`} />
+            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Ticket, title, wallet or email" aria-label="Search issues" className={`${input} h-9 pl-9`} />
           </div>
           <Segmented
             id="issue-filter"
@@ -827,6 +832,20 @@ function IssuesTab({ issues, setIssues }: { issues: Issue[]; setIssues: React.Di
               { value: 'open', label: `Open ${counts.open}` },
               { value: 'in_progress', label: `In progress ${counts.in_progress}` },
               { value: 'resolved', label: `Resolved ${counts.resolved}` },
+              { value: 'all', label: 'All' },
+            ]}
+          />
+        </div>
+        <div className="px-4 sm:px-5 pt-3 flex items-center gap-2 text-[11px] text-slate-500">
+          <span>Source</span>
+          <Segmented
+            id="issue-source"
+            label="Issue source"
+            value={source}
+            onChange={setSource}
+            options={[
+              { value: 'user', label: `User reports ${issues.filter((i) => i.source === 'user').length}` },
+              { value: 'system', label: `System ${issues.filter((i) => i.source === 'system').length}` },
               { value: 'all', label: 'All' },
             ]}
           />
@@ -859,6 +878,9 @@ function IssuesTab({ issues, setIssues }: { issues: Issue[]; setIssues: React.Di
                       <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">{formatIssueHuman(i.title).subtitle}</p>
                     )}
                     <p className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500">
+                      {i.ticket && (
+                        <span className="font-mono font-semibold text-[11px] px-1.5 py-0.5 rounded bg-accent/20 text-slate-900 dark:text-accent">{i.ticket}</span>
+                      )}
                       <Pill tone={i.source === 'system' ? 'info' : 'neutral'}>{i.source === 'system' ? 'System' : 'User report'}</Pill>
                       <Pill tone={SEVERITY_TONE[i.severity]}>{i.severity}</Pill>
                       <Pill tone={STATUS_TONE[i.status]}>{STATUS_LABEL[i.status]}</Pill>
@@ -898,8 +920,22 @@ function IssuesTab({ issues, setIssues }: { issues: Issue[]; setIssues: React.Di
                             <dd className="mt-0.5 text-slate-900 dark:text-white">{i.kind.replace('_', ' ')}</dd>
                           </div>
                           <div>
-                            <dt className="text-slate-500">ID</dt>
-                            <dd className="mt-0.5 text-slate-900 dark:text-white font-mono truncate">{i.id}</dd>
+                            <dt className="text-slate-500">Ticket</dt>
+                            <dd className="mt-0.5 text-slate-900 dark:text-white font-mono truncate" title={i.id}>
+                              {i.ticket || i.id}
+                            </dd>
+                          </div>
+                          <div className="col-span-2 sm:col-span-4">
+                            <dt className="text-slate-500">Reporter email</dt>
+                            <dd className="mt-0.5 text-slate-900 dark:text-white truncate">
+                              {i.email ? (
+                                <a href={`mailto:${i.email}?subject=${encodeURIComponent(`[${i.ticket || i.id}] ${i.title}`)}`} className="underline underline-offset-2">
+                                  {i.email}
+                                </a>
+                              ) : (
+                                <span className="text-slate-500">Not provided{i.wallet_address ? ' · in-app notification only' : ''}</span>
+                              )}
+                            </dd>
                           </div>
                         </dl>
                         {i.description && (
@@ -913,6 +949,19 @@ function IssuesTab({ issues, setIssues }: { issues: Issue[]; setIssues: React.Di
                               <span className="font-medium text-emerald-700 dark:text-emerald-400">Resolved</span>
                               {i.resolved_by && <> by <span className="font-mono">{short(i.resolved_by) || i.resolved_by}</span></>}
                               {i.resolution_note && <> · {i.resolution_note}</>}
+                              {i.source === 'user' && (
+                                <span className="block mt-1 text-[11px] text-slate-500">
+                                  {i.wallet_address ? 'Reporter notified in-app' : 'No wallet: no in-app notification'}
+                                  {' · '}
+                                  {i.email_status === 'sent'
+                                    ? `Email sent to ${i.email}`
+                                    : i.email_status
+                                      ? `Email ${i.email_status}`
+                                      : i.email
+                                        ? 'Email pending'
+                                        : 'No email on report'}
+                                </span>
+                              )}
                             </p>
                             <button type="button" disabled={busy === i.id} onClick={() => move(i, 'open')} className={`${btn.secondary} h-8 px-3 text-xs`}>
                               Reopen
@@ -928,7 +977,11 @@ function IssuesTab({ issues, setIssues }: { issues: Issue[]; setIssues: React.Di
                               rows={2}
                               value={notes[i.id] || ''}
                               onChange={(e) => setNotes((n) => ({ ...n, [i.id]: e.target.value }))}
-                              placeholder="What fixed it? (required to resolve)"
+                              placeholder={
+                                i.source === 'user'
+                                  ? 'What fixed it? Required. The reporter sees this in their notification and email.'
+                                  : 'What fixed it? (required to resolve)'
+                              }
                               className={`${input} h-auto py-2 resize-none`}
                             />
                             <div className="flex flex-wrap gap-2 justify-end">

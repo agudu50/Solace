@@ -1,5 +1,6 @@
 'use client';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
+import { hasConsent } from '../../lib/consent';
 import { usePathname } from 'next/navigation';
 import { sendHeartbeat } from '../../utils/opsService';
 
@@ -39,8 +40,18 @@ function clientId() {
  */
 export default function PresenceBeacon() {
   const pathname = usePathname();
+  // Only runs with analytics consent; starts/stops live when the choice changes.
+  const [allowed, setAllowed] = useState(false);
 
   useEffect(() => {
+    setAllowed(hasConsent('analytics'));
+    const onChange = () => setAllowed(hasConsent('analytics'));
+    window.addEventListener('solace-consent-changed', onChange);
+    return () => window.removeEventListener('solace-consent-changed', onChange);
+  }, []);
+
+  useEffect(() => {
+    if (!allowed) return;
     const id = visitorId();
     if (!id) return;
     const cid = clientId() || id;
@@ -53,7 +64,7 @@ export default function PresenceBeacon() {
       clearInterval(timer);
       document.removeEventListener('visibilitychange', onVisible);
     };
-  }, [pathname]);
+  }, [pathname, allowed]);
 
   return null;
 }

@@ -76,6 +76,7 @@ export const TERMS_SECTIONS: TermsSection[] = [
       'Payments are Stellar transactions you approve in your own wallet. Blockchain transactions are final and cannot be reversed by Solace. Check the amount and network before approving.',
       'Credits are added to your balance once the payment is confirmed on the network. Credits never expire and do not renew automatically; there is no subscription.',
       'Re-auditing a contract with the same code hash does not use another credit.',
+      'Publishing a report to Stellar is optional and separate from credits. Its network fee (mostly storage rent for the on-chain record, currently about 1.3 XLM on Testnet) is paid directly from your wallet to the Stellar network and shown before you sign. Solace adds no charge. A published fingerprint cannot be removed from the ledger.',
       'Credits are non-refundable and cannot be transferred, except where a payment was taken but credits were not delivered (see section 7) or where required by law.',
       'Administrators may add or remove credits (for example to correct an error or grant support credit). Every adjustment is recorded with a reason and shown in your credit history.',
     ],
@@ -98,6 +99,7 @@ export const TERMS_SECTIONS: TermsSection[] = [
       'We store: your wallet address (and name/email if you add them), your role and account status, submitted code with its hash and reports, your credit ledger (purchases, adjustments, failed attempts, audits), session records (IP address and browser user agent), issue reports, and an audit log of administrator actions.',
       'Transaction details you make on Stellar are public on the ledger by nature of the blockchain.',
       'We use this data to run the Service, prevent abuse, support you and keep administrator actions accountable. We do not sell it.',
+      'Cookies and browser storage are described in the Cookie Policy at /cookies. Essential ones are always on; preferences and anonymous analytics are used only if you allow them, and you can change that at any time from Cookie settings in the footer.',
     ],
   },
   {

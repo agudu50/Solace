@@ -1,326 +1,341 @@
 # Solace 🛡️
 
-**AI-Powered Smart Contract Security Auditing & Bug Detection for Stellar & Soroban**
+**AI security auditing for Stellar Soroban smart contracts.**
 
-Solace is an automated smart contract security platform engineered specifically for the **Stellar** and **Soroban** ecosystem. Combining Google's adaptive **Gemini AI Engine** (featuring multi-model fallback across high-performance Gemini Flash models) with on-chain Soroban smart contracts, Solace enables developers to audit code for critical vulnerabilities, enforce authorization rules, and record immutable audit proofs directly onto the Stellar ledger.
+Solace reviews Rust / Soroban contract code with several independent AI models, merges their findings into one consensus report, and walks you through each important function the way an attacker would read it. Audits are paid with prepaid XLM credit bundles, sign-in is a Stellar wallet signature (no passwords), and you can optionally publish a report so its fingerprint is recorded on the Stellar ledger, signed by Solace as the auditor.
 
----
-
-## 🌟 Key Features
-
-- **Dual-Mode AI Auditing**:
-  - **PRE-DEPLOYMENT**: Static source code AST analysis targeting authorization checks, unsafe unwrapping, reentrancy, integer overflow, and admin multi-sig vectors.
-  - **POST-DEPLOYMENT**: Live inspection of contract instance/persistent storage, storage rent TTL, upgrade vectors, host panic shields, and monitoring telemetry.
-- **Adaptive Multi-Model Resiliency**:
-  - Automatically queries active Gemini models (`gemini-3.5-flash-lite`, `gemini-3.5-flash`, etc.) with exponential backoff and candidate fallback to ensure 99.9% uptime.
-- **Freighter Wallet & On-Chain Anchoring**:
-  - Connect browser extension wallet via `@stellar/freighter-api` with cryptographic session signature verification (`signMessage`).
-  - Sign and anchor verified audit records onto the Stellar Soroban ledger with one click.
-- **On-Chain Audit Fee & Protocol Treasury**:
-  - 1.0 XLM micro-fee charged to the requesting auditor, transferred directly to the protocol treasury address (`GABQOW...KAJX`) with cryptographic transaction hash memo verification.
-- **Live Post-Deployment Contract Monitor (`/monitor`)**:
-  - Real-time storage rent TTL calculation ($\text{liveUntil} - \text{latestLedger}$).
-  - State eviction warning system: Optimal (> 20,000 ledgers), Warning (5,000–20,000), Critical (< 5,000).
-  - Soroban Protocol 22 consensus status, RPC node health, and latency tracking.
-  - 5-second auto-polling stream with instant local caching and sub-second responses.
-- **Interactive Multi-Page Web Studio (100% TypeScript)**:
-  - **Dashboard & Audit Studio** (`/`): Code editor with sample contract loader, vulnerability breakdown, and on-chain anchoring.
-  - **Verified Reports** (`/reports`): Search and verify on-chain audit reports by contract SHA-256 hash.
-  - **Live Monitor** (`/monitor`): Real-time contract telemetry and storage TTL monitoring.
-- **Custom Design System**:
-  - Modern, gradient-free flat UI with brand accent token `#C80552` (`var(--e-global-color-accent)`).
-  - Dark/Light mode support with synchronized navigation across desktop and mobile.
+> Status: running on **Stellar Testnet**. AI reports are advisory and not a substitute for a professional manual audit (see the in-app Terms).
 
 ---
 
-## 🏆 Built during Stellar 14 (5 – 17 October 2026)
+## Contents
 
-*Solace is a brand new project conceived, designed, and built from scratch during the Stellar 14 Build Days.*
-
-### What was built during Stellar 14:
-- **Rust Soroban Smart Contract ([`contract/`](contract/src/lib.rs))**:
-  - Implemented `record_audit`, `get_audit`, and `get_audit_fee` with persistent storage rent management.
-  - Compiled to WebAssembly (`solace_core.wasm`, 1,950 bytes optimized) and deployed to **Stellar Testnet**.
-- **Backend AI Engine & Soroban Service ([`server/`](server/src/index.js))**:
-  - Integrated Google's adaptive Gemini AI engine via `@google/genai` with automatic candidate model fallback.
-  - Built `@stellar/stellar-sdk` Soroban service for programmatic transaction signing, ledger querying, and telemetry metrics.
-  - Cloud-ready deployment configuration with [`render.yaml`](render.yaml).
-- **Frontend Web Studio ([`client/`](client/app/page.tsx))**:
-  - Next.js 14 App Router in 100% strict TypeScript.
-  - Custom responsive design system with compact mobile bottom dock and desktop pill navigation.
-  - Freighter wallet integration with session challenge popup verification.
-  - Cloud-ready deployment configuration with [`netlify.toml`](netlify.toml).
-
-### 🌐 Network & Deployed Contract Information
-- **Network**: Stellar Testnet (`https://soroban-testnet.stellar.org`)
-- **Protocol**: Soroban Protocol 22
-- **Contract ID**: [`CAC2TVMF5TZ3CH3FSORD267USQJTRKX6HFE3YBWSLMYHIDNMDV6PNPN2`](https://stellar.expert/explorer/testnet/contract/CAC2TVMF5TZ3CH3FSORD267USQJTRKX6HFE3YBWSLMYHIDNMDV6PNPN2)
-- **Auditor Signer Address**: [`GBWSB2OVP5JIWGJND5C46TAIM7AQH5YJ56576CGOPG3AXAFNHO7FDYPI`](https://stellar.expert/explorer/testnet/account/GBWSB2OVP5JIWGJND5C46TAIM7AQH5YJ56576CGOPG3AXAFNHO7FDYPI)
-- **Treasury Wallet Address**: [`GABQOWDBI5MX6QYKP4JLB3PWJKVI7IXTQCNESBVSUK3SUUR2S3AEKAJX`](https://stellar.expert/explorer/testnet/account/GABQOWDBI5MX6QYKP4JLB3PWJKVI7IXTQCNESBVSUK3SUUR2S3AEKAJX)
-- **Wasm Hash**: `32ebebd07326cd5d0fa0ef77d7e268e06e3c68d3e43028dddc67245813957bbd`
+- [Features](#-features)
+- [How it works](#-how-it-works)
+- [Network & contract](#-network--contract)
+- [Repository layout](#-repository-layout)
+- [Quickstart](#-quickstart)
+- [Configuration](#-configuration)
+- [Fees & costs](#-fees--costs)
+- [API reference](#-api-reference)
+- [Smart contract reference](#-smart-contract-reference)
+- [Security notes](#-security-notes)
+- [Deployment](#-deployment)
+- [More documentation](#-more-documentation)
 
 ---
 
-## 🏗️ Repository Architecture
+## ✨ Features
+
+### Auditing
+- **Multi-model consensus.** Each audit runs Google Gemini, OpenAI, Anthropic and a dedicated OpenRouter model in parallel. Findings are grouped by concept (authorization, host panics, storage TTL, arithmetic…), tagged with how many models agree, and averaged into one risk score (0–100, higher is riskier; ≤ 30 counts as secure). Engines without a key or credits are skipped and shown as "not run"; nothing is simulated.
+- **Function attack-surface walkthrough.** For every important function: what it does, why an attacker would target it, the concrete clues in the code, a realistic exploit path, the guards already present, and how to harden it. A built-in static scan fills this in if no model returns one.
+- **Pre- and post-deployment modes**, a smart-contract input check (rejects HTML, JSON, prose…), and a CLI runner (`npm run audit`).
+
+### Accounts, credits & payments
+- **Wallet sign-in** with Freighter: the server issues a one-time challenge, the wallet signs it (SEP-53), and an HTTP-only session cookie is set. Email/password accounts are also supported and can link a wallet.
+- **Prepaid credit bundles** paid in XLM from the user's wallet: Starter 3 / 30 XLM, Growth 6 / 60 XLM, Professional 9 / 90 XLM. One credit = one audit; re-auditing the same code hash is free; credits never expire.
+- **Live balance.** Purchases, audits and admin grants are pushed to every open tab over Server-Sent Events, with a toast when an admin adds credits.
+- **Credit history** (`/credits`): balance-over-time chart, credit flow, monthly ledger with running balance, CSV export, and a detail panel per transaction. Failed and cancelled purchases are recorded too and can be reported to admins in one click.
+
+### Publishing (optional)
+- Owners can publish a report's public summary at `/reports/public/<digest>`. A SHA-256 fingerprint of the report is written to the Solace contract via `record_audit`.
+- **The user's wallet pays the Stellar network fee** (shown before signing); Solace co-signs only the auditor authorization, so the record still proves Solace produced it. See [Fees & costs](#-fees--costs).
+
+### Support, notifications & compliance
+- **Report a problem** from anywhere (bug, payment, audit result, account). Each report gets a unique ticket ID (e.g. `SOL-7K2QXP`) and an optional email for updates.
+- **Notifications:** a navbar bell shows status changes on your reports in real time; resolved reports are also emailed (when SMTP is configured). Users follow their reports at `/support`.
+- **Terms & Conditions** (`/terms`) that every signed-in user must accept, versioned so changes require re-acceptance.
+- **Cookie consent** with Essential / Preferences / Analytics categories that are actually enforced, plus a policy page at `/cookies`.
+
+### Admin console (`/admin`)
+Admins and super-admins (wallets provisioned from the server only) get: platform stats, user management (suspend, promote/demote), credit grants and deductions with a required reason, purchases, audits, an issues queue (search by ticket, start work, resolve with a note that is sent to the reporter), an immutable audit log, live presence and server metrics. Non-admins never see the admin entry points.
+
+---
+
+## 🧭 How it works
+
+```text
+Browser (Next.js 14)                        API (Express, port 5000)                   External
+──────────────────────                      ─────────────────────────                 ──────────────────────────
+Freighter wallet ── sign challenge ───────▶ /api/auth/challenge|verify ─────────────▶ Neon Postgres (or JSON files)
+Audit Studio ───── POST /api/audit ───────▶ input check → credit check
+                                            → Gemini + OpenAI + Anthropic + OpenRouter ─▶ AI providers
+                                            → consensus + attack surface
+                                            → deduct 1 credit, save report
+Buy credits ────── build → sign → submit ─▶ /api/credits/*  (XLM payment) ──────────▶ Stellar Horizon
+Live balance ◀──── SSE /api/credits/stream  (balance + notification pings)
+Publish report ─── prepare → sign → submit▶ /api/audit/:id/publish/* ─────────────▶ Soroban RPC → Solace contract
+                   (user pays fee)          (auditor co-signs auth, verifies tx)        record_audit(digest, …)
+```
+
+**Storage.** The server uses Neon PostgreSQL when `DATABASE_URL` is set and falls back to JSON files in `server/data/db/` otherwise. Credit balances live in `server/data/credits.json`. Your audit history is also cached in the browser (localStorage) so reports survive a refresh.
+
+---
+
+## 🌐 Network & contract
+
+| | |
+|---|---|
+| Network | Stellar Testnet (`https://soroban-testnet.stellar.org`, protocol 30 at time of writing) |
+| Contract ID | [`CAC2TVMF5TZ3CH3FSORD267USQJTRKX6HFE3YBWSLMYHIDNMDV6PNPN2`](https://stellar.expert/explorer/testnet/contract/CAC2TVMF5TZ3CH3FSORD267USQJTRKX6HFE3YBWSLMYHIDNMDV6PNPN2) |
+| Auditor signer | [`GBWSB2OVP5JIWGJND5C46TAIM7AQH5YJ56576CGOPG3AXAFNHO7FDYPI`](https://stellar.expert/explorer/testnet/account/GBWSB2OVP5JIWGJND5C46TAIM7AQH5YJ56576CGOPG3AXAFNHO7FDYPI) |
+| Treasury | [`GABQOWDBI5MX6QYKP4JLB3PWJKVI7IXTQCNESBVSUK3SUUR2S3AEKAJX`](https://stellar.expert/explorer/testnet/account/GABQOWDBI5MX6QYKP4JLB3PWJKVI7IXTQCNESBVSUK3SUUR2S3AEKAJX) |
+
+Solace was started during the **Stellar 14 Build Days (5–17 October 2026)** and has been developed since.
+
+---
+
+## 🏗️ Repository layout
 
 ```text
 Solace/
-├── contract/                  # Soroban Smart Contract (Rust)
-│   ├── Cargo.toml             # Soroban SDK 28.0.0 dependencies & release profile
-│   └── src/
-│       └── lib.rs             # SolaceContract: record_audit, get_audit, get_audit_fee
-├── server/                    # Express.js Backend & Gemini AI Engine
+├── contract/                    Soroban smart contract (Rust)
+│   └── src/lib.rs               credits, audit fee, record_audit / get_audit
+├── server/                      Express API
 │   ├── src/
-│   │   ├── controllers/       # Request validation & Soroban payload formatting
-│   │   ├── routes/            # REST endpoints (/api/audit, /api/contract/...)
-│   │   ├── services/          # Gemini AI Engine & Soroban RPC Telemetry Service
-│   │   ├── scripts/           # Terminal audit runner (runAudit.js)
-│   │   └── index.js           # Server entry point (port 5000)
-│   ├── .env.example           # Environment template for keys and RPC
-│   └── package.json
-├── client/                    # Next.js 14 Frontend (App Router + TypeScript + Tailwind)
-│   ├── app/
-│   │   ├── audit/             # Dedicated Audit Studio workspace
-│   │   ├── monitor/           # Live contract post-deployment monitoring
-│   │   ├── reports/           # Verified on-chain ledger reports explorer
-│   │   ├── globals.css        # CSS variables & Tailwind tokens
-│   │   ├── layout.tsx         # Root layout with persistent Navbar & SidebarDock
-│   │   └── page.tsx           # Security Dashboard canvas
-│   ├── components/            # Modular UI components (100% TSX)
-│   │   ├── auth/              # WalletGate & auditor authentication
-│   │   ├── layout/            # Navbar, SidebarDock, and Modals
-│   │   └── audit/             # AuditReportView, ContractInput, Invariants
-│   ├── context/
-│   │   └── WalletContext.tsx  # Global Freighter wallet state provider
-│   ├── utils/
-│   │   └── solaceService.ts   # Freighter wallet & Soroban invocation service
-│   ├── package.json
-│   ├── tailwind.config.js
-│   └── tsconfig.json          # TypeScript strict configuration
-├── netlify.toml               # Client Netlify cloud deployment configuration
-├── render.yaml                # Backend Render cloud deployment configuration
-├── PITCH.md                   # 3-Minute Demo Pitch & presentation script
-├── PLAN.md                    # 30-Day Instaward milestone execution roadmap
-├── SCOPE.md                   # Formal Stellar Community Fund grant scope
-├── .gitignore
-└── package.json               # Monorepo workspace runner scripts
+│   │   ├── controllers/         auth, audit & publishing, admin, public reports
+│   │   ├── routes/              /api/auth, /api/admin, /api (audit, credits, contract, issues, notifications)
+│   │   ├── services/            multi-model auditor, prompts, Soroban, credits, issues,
+│   │   │                        notifications, mail, sessions, challenges, telemetry
+│   │   ├── middleware/          session authentication & admin authorization
+│   │   ├── db/db.js             Neon Postgres schema + JSON-file fallback
+│   │   └── scripts/             runAudit.js (CLI), provisionAdmin.js
+│   ├── test/                    wallet auth & report publishing tests
+│   └── .env.example
+├── client/                      Next.js 14 (App Router, TypeScript, Tailwind)
+│   ├── app/                     pages (see below)
+│   ├── components/              layout, dashboard, audit studio, pricing, auth, landing
+│   ├── context/                 WalletContext (session, live credits), ToastContext
+│   ├── lib/                     terms, cookie consent, constants
+│   └── utils/                   solaceService (Stellar/Freighter), opsService (issues, notifications)
+├── docs/                        ADMIN_PROVISIONING.md, WALLET_AUTHENTICATION.md
+├── render.yaml                  API deployment (Render)
+├── netlify.toml                 client deployment (Netlify)
+└── package.json                 workspace scripts
 ```
+
+**Client pages:** `/` landing · `/login` `/signup` `/forgot-password` · `/dashboard` · `/audit` (Audit Studio) · `/reports` and `/reports/public/[digest]` · `/credits` · `/support` · `/terms` · `/cookies` · `/admin` and `/admin/login`.
 
 ---
 
 ## 🚀 Quickstart
 
 ### Prerequisites
+- Node.js 20
+- [Freighter](https://www.freighter.app/) browser extension, set to **Testnet**, with a funded testnet account ([Friendbot](https://friendbot.stellar.org))
+- At least one AI key: a [Gemini API key](https://aistudio.google.com/) and/or an [OpenRouter](https://openrouter.ai/) key
+- Optional: a Neon / PostgreSQL database, Rust + [Stellar CLI](https://developers.stellar.org/docs/tools/developer-tools/cli/stellar-cli) for contract work
 
-- [Node.js](https://nodejs.org/) (v18.x or v20.x recommended)
-- [Freighter Wallet](https://www.freighter.app/) extension installed in your browser
-- [Rust](https://www.rust-lang.org/) with `wasm32-unknown-unknown` target:
-  ```bash
-  rustup target add wasm32-unknown-unknown
-  ```
-- [Stellar CLI](https://developers.stellar.org/docs/tools/developer-tools/cli/stellar-cli) (optional, for contract builds and deployments)
-- A **Google Gemini API Key** from [Google AI Studio](https://aistudio.google.com/)
+### 1. Install
 
----
+```bash
+npm --prefix server install
+npm --prefix client install
+```
 
-### 1. Configure the Server
+### 2. Configure the server
 
-Navigate into `server/` and create your `.env` file:
+```bash
+cp server/.env.example server/.env
+```
+
+Fill in at least `GEMINI_API_KEY` (or `OPENROUTER_API_KEY`), `SOLACE_CONTRACT_ID`, `AUDITOR_SECRET_KEY` and `JWT_SECRET`. Add `DATABASE_URL` to use Postgres. See [Configuration](#-configuration).
+
+Optionally create `client/.env.local`:
+
+```env
+NEXT_PUBLIC_API_URL=http://localhost:5000
+NEXT_PUBLIC_SOLACE_CONTRACT_ID=CAC2TVMF5TZ3CH3FSORD267USQJTRKX6HFE3YBWSLMYHIDNMDV6PNPN2
+```
+
+### 3. Run
+
+```bash
+npm run server:dev     # API on http://localhost:5000  (check: curl localhost:5000/api/health)
+npm run client:dev     # web app on http://localhost:3000
+```
+
+The first start creates the database schema automatically. Look for `[DB] Neon PostgreSQL schema verified` in the server log; `Falling back to persistent local storage` means Postgres was not reachable.
+
+### 4. Make yourself an admin (optional)
+
+Admin roles can only be granted from the server:
 
 ```bash
 cd server
-cp .env.example .env
+npm run provision-admin -- <YOUR_WALLET_ADDRESS> --role super_admin
 ```
 
-Edit `server/.env` and insert your Gemini API Key:
+Then sign in at `/admin/login`. Details: [docs/ADMIN_PROVISIONING.md](docs/ADMIN_PROVISIONING.md).
 
-```env
-PORT=5000
-GEMINI_API_KEY=your_gemini_api_key_here
-
-# Stellar Network & Soroban Configuration
-STELLAR_RPC_URL=https://soroban-testnet.stellar.org
-STELLAR_NETWORK_PASSPHRASE="Test SDF Network ; September 2015"
-SOLACE_CONTRACT_ID=C...
-AUDITOR_SECRET_KEY=S...
-```
-
----
-
-### 2. Start the Backend Server
+### 5. CLI audits & tests
 
 ```bash
-# From server/ directory
-npm run dev
+npm run audit                                   # audit contract/src/lib.rs
+npm run audit -- --post-deployment              # post-deployment mode
+npm run audit -- path/to/contract.rs            # any file
 
-# Or from the project root
-npm run server:dev
+cd server && node --test test/walletAuth.test.js test/auditReportPublishing.test.js
 ```
 
-The API will start at **http://localhost:5000**. Verify with:
-```bash
-curl http://localhost:5000/api/health
-```
-
----
-
-### 3. Start the Next.js Frontend
+### Building the contract
 
 ```bash
-# In a new terminal, from client/ directory
-npm run dev
-
-# Or from the project root
-npm run client:dev
-```
-
-Open **http://localhost:3000** in your browser to access the Solace Web Studio.
-
----
-
-### 4. Run CLI Audits (Terminal Mode)
-
-You can audit any Soroban Rust smart contract file directly from the terminal without opening the browser:
-
-```bash
-# Audit the default contract (contract/src/lib.rs)
-npm run audit
-
-# Audit in post-deployment inspection mode
-npm run audit -- --post-deployment
-
-# Audit a specific external contract file
-npm run audit -- path/to/my_contract.rs
+cd contract
+stellar contract build        # or: cargo build --target wasm32-unknown-unknown --release
 ```
 
 ---
 
-## 🔐 Freighter Wallet & On-Chain Service
+## ⚙️ Configuration
 
-Client-side blockchain interactions are encapsulated in [`client/utils/solaceService.ts`](client/utils/solaceService.ts):
+All server settings live in `server/.env` ([`server/.env.example`](server/.env.example) lists them with comments).
 
-- **`connectWallet()`**: Verifies the Freighter extension is active and requests access to the user's Stellar public key.
-- **`recordAuditOnChain()`**: Constructs and simulates Soroban contract invocation for `record_audit` using `@stellar/stellar-sdk` and `nativeToScVal`.
+| Variable | Required | Purpose |
+|---|---|---|
+| `PORT` | no | API port (default `5000`) |
+| `NODE_ENV` | no | `production` enables secure cookies |
+| `DATABASE_URL` | recommended | Neon / PostgreSQL connection string. Without it, JSON files in `server/data/db/` are used |
+| `JWT_SECRET` | **yes in production** | Signs session tokens. The code has a development fallback; never deploy without your own |
+| `APP_DOMAIN`, `APP_URL` | no | Domain bound into sign-in challenges; base URL used in emails |
+| `GEMINI_API_KEY`, `GEMINI_MODELS`, `GEMINI_MODEL` | one AI key required | Gemini engine and its fallback model list |
+| `OPENROUTER_API_KEY` | optional | Enables the OpenRouter engine and lets the OpenAI / Anthropic / Gemini engines run through OpenRouter when their own keys are missing |
+| `OPENROUTER_MODEL`, `OPENROUTER_OPENAI_MODEL`, `OPENROUTER_ANTHROPIC_MODEL`, `OPENROUTER_GEMINI_MODEL` | optional | Model IDs used through OpenRouter |
+| `OPENROUTER_MAX_TOKENS`, `OPENROUTER_TIMEOUT_MS`, `OPENROUTER_SITE_URL` | optional | Output cap (default 3500, keeps requests affordable on small balances), timeout, referer |
+| `OPENAI_API_KEY`, `OPENAI_MODEL` | optional | Direct OpenAI engine |
+| `ANTHROPIC_API_KEY`, `ANTHROPIC_MODEL` | optional | Direct Anthropic engine |
+| `STELLAR_RPC_URL`, `STELLAR_NETWORK_PASSPHRASE` | yes | Soroban RPC endpoint and network passphrase |
+| `SOLACE_CONTRACT_ID` | yes | Deployed Solace contract |
+| `AUDITOR_SECRET_KEY` | yes | Auditor key that co-signs published reports (keep secret) |
+| `AUDITOR_ADDRESS`, `TREASURY_ADDRESS` | optional | Auditor public key / where credit payments go |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM` | optional | Emails reporters when an issue is resolved. Without `SMTP_HOST`, emails are skipped and the admin console says so |
+
+Client: `NEXT_PUBLIC_API_URL`, `NEXT_PUBLIC_SOLACE_CONTRACT_ID`.
 
 ---
 
-## 📜 Smart Contract Reference
+## 💸 Fees & costs
 
-The on-chain contract is located at [`contract/src/lib.rs`](contract/src/lib.rs).
+| What | Who pays | Amount |
+|---|---|---|
+| An audit | user, with 1 prepaid credit | bundles of 3 / 6 / 9 credits for 30 / 60 / 90 XLM |
+| Re-auditing the same code | nobody | free (credit already used for that hash) |
+| AI model usage | Solace (your API keys) | per provider pricing |
+| Publishing a report on Stellar (optional) | **user's wallet**, to the network | ≈ **1.28 XLM** on Testnet (measured Nov 2026), almost all storage rent for the new persistent ledger entry; shown before signing |
 
-### Data Schema
+Publishing details: Solace builds a `record_audit` transaction with the **user as the source account** (fee payer) and signs only the contract-level auditor authorization. That signature binds the report digest, score, verdict and audit type, so the user cannot alter them, and the server re-checks the signed transaction before submitting it.
+
+Known limitation: the contract does not extend the TTL of published records, so they are archived after the network's minimum persistent lifetime and must be restored (for a fee) to read again.
+
+---
+
+## 📡 API reference
+
+Base URL `http://localhost:5000`. "Auth" means a signed-in session (cookie or `Authorization: Bearer <token>`).
+
+### Auth `/api/auth`
+| Method & path | Auth | Description |
+|---|---|---|
+| `POST /challenge` | – | One-time wallet sign-in challenge |
+| `POST /verify` | – | Verify the signed challenge, start a session (`action: solace-admin-login` for admins) |
+| `POST /register`, `/login`, `/forgot-password`, `/reset-password` | – | Email accounts |
+| `GET /me` · `POST /logout` · `POST /link-wallet` | Auth | Session user, sign out, link a wallet |
+| `GET /terms` · `POST /terms/accept` | Auth | Terms acceptance status / accept current version |
+
+### Audits & publishing
+| Method & path | Auth | Description |
+|---|---|---|
+| `POST /api/audit` | optional | Run a multi-model audit (uses 1 credit) |
+| `POST /api/audit/:auditId/publish/prepare` | Auth (owner) | Build the publish transaction; returns XDR and the fee the wallet will pay |
+| `POST /api/audit/:auditId/publish/submit` | Auth (owner) | Submit the wallet-signed transaction `{ signedXdr }` |
+| `GET /api/public/audits/:digest` | – | Public published report, verified against its digest |
+
+### Credits
+| Method & path | Auth | Description |
+|---|---|---|
+| `GET /api/credits/packages` | – | Bundle definitions |
+| `GET /api/credits/balance/:address` · `GET /api/credits/history/:address` | – | Balance; purchases, audits, admin adjustments, failed purchases |
+| `GET /api/credits/stream/:address` | – | SSE: `balance` events and content-free `notify` pings |
+| `POST /api/credits/build-purchase-tx` · `POST /api/credits/submit-purchase-tx` | – | Build / submit an XLM bundle payment |
+| `POST /api/credits/purchase-attempt` | Auth | Record a failed or cancelled purchase |
+
+### Support & notifications
+| Method & path | Auth | Description |
+|---|---|---|
+| `POST /api/issues` | optional | Report a problem `{ title, kind, description, email }` → `{ id, ticket }` |
+| `GET /api/issues/mine` | Auth | Your reports with status and resolution |
+| `GET /api/notifications` · `POST /api/notifications/read` | Auth | List / mark read |
+
+### Contract
+| Method & path | Auth | Description |
+|---|---|---|
+| `GET /api/contract/info` · `GET /api/contract/fee` | – | Contract metadata, audit fee |
+| `GET /api/contract/audit/:hash` | – | Read a record from the contract |
+| `GET /api/contract/telemetry/:contractId` | – | Ledger, TTL and RPC health |
+| `POST /api/contract/record` | **Admin** | Platform-paid direct record (users publish via the endpoints above) |
+
+### Admin `/api/admin` (admin role required)
+`GET /stats` · `GET /users` · `POST /users/:address/status` · `POST /users/:address/role` · `GET /audits` · `GET /purchases` · `POST /credits/adjust` · `GET /logs` · `GET /issues` · `PATCH /issues/:id` · `GET /presence` · `GET /metrics`
+
+### Misc
+`GET /api/health` · `POST /api/presence` (analytics heartbeat, only sent with consent) · `GET /api/community-stats`
+
+---
+
+## 📜 Smart contract reference
+
+Source: [`contract/src/lib.rs`](contract/src/lib.rs).
 
 ```rust
 #[contracttype]
 pub struct AuditReport {
-    pub contract_hash: String,
+    pub contract_hash: String,   // for published reports: SHA-256 of the canonical public report
     pub risk_score: u32,
     pub is_secure: bool,
-    pub audit_type: String, // "PRE_DEPLOYMENT" or "POST_DEPLOYMENT"
+    pub audit_type: String,      // "PRE_DEPLOYMENT" | "POST_DEPLOYMENT"
     pub auditor: Address,
 }
 ```
 
-### Public Methods
+| Area | Functions |
+|---|---|
+| Setup / admin | `initialize`, `set_audit_fee`, `set_treasury`, `set_fee_token` |
+| Credits | `get_package_info`, `purchase_credits`, `consume_credit`, `get_user_credits`, `has_credits`, `get_user_purchase_count`, `get_user_purchase`, `get_credit_stats` |
+| Per-audit fee (legacy) | `pay_audit_fee`, `is_fee_paid`, `get_fee_payment`, `get_audit_fee`, `get_treasury`, `get_fee_token`, `get_fee_stats` |
+| Audit records | `record_audit` (requires `auditor.require_auth()`), `get_audit` |
 
-| Method | Parameters | Description |
-| :--- | :--- | :--- |
-| `record_audit` | `auditor: Address, contract_hash: String, risk_score: u32, is_secure: bool, audit_type: String` | Authenticates auditor via `auditor.require_auth()` and persists report to storage. |
-| `get_audit` | `contract_hash: String` | Retrieves the stored `AuditReport` for a given contract hash. |
-
-### Building the Contract
-
-```bash
-cd contract
-stellar contract build
-```
-
-*(Or build directly using Cargo)*:
-```bash
-cargo build --target wasm32-unknown-unknown --release
-```
+The web app currently sells credits through a direct XLM payment to the treasury and tracks balances off-chain; the on-chain credit functions are available for a fully on-chain flow.
 
 ---
 
-## 📡 API Reference
+## 🔐 Security notes
 
-### `GET /api/health`
-Health check endpoint reporting service availability and model status.
-
-### `POST /api/audit`
-Analyzes a smart contract code snippet using the adaptive Gemini AI Security Engine.
-
-**Request Body**:
-```json
-{
-  "codeSnippet": "// Rust Soroban contract code...",
-  "isPostDeployment": false
-}
-```
-
-**Response**:
-```json
-{
-  "success": true,
-  "data": {
-    "riskScore": 15,
-    "isSecure": true,
-    "summary": "Contract implements proper authorization checks and safe arithmetic...",
-    "vulnerabilities": [],
-    "postDeploymentRecommendations": [
-      "Set up state archival monitors to renew persistent storage TTL."
-    ]
-  },
-  "contractHash": "ec6a4eb00b6281f6f765ff3d94bf187d153dd42a78627164dbf837e83023defe",
-  "auditType": "PRE_DEPLOYMENT",
-  "onChainPayload": {
-    "functionName": "record_audit",
-    "cliCommand": "stellar contract invoke --id ... -- record_audit ..."
-  }
-}
-```
-
-### `GET /api/contract/info`
-Returns active Soroban smart contract metadata, RPC connectivity, network status, and explorer URLs.
-
-### `GET /api/contract/audit/:contractHash`
-Reads an immutable audit report directly from the live Soroban persistent ledger storage for a given contract SHA-256 hash.
-
-### `GET /api/contract/telemetry/:contractId?network=testnet`
-Fetches real-time contract footprint telemetry, current ledger sequence, `liveUntilLedgerSeq`, remaining TTL blocks, storage rent status, and RPC health metrics.
-
-### `GET /api/contract/fee`
-Returns the on-chain audit fee (1.0 XLM default) and protocol treasury destination address (`TREASURY_ADDRESS`).
-
-### `POST /api/contract/record`
-Anchors a verified audit report onto the Soroban smart contract using the authorized auditor keypair.
-
-**Request Body**:
-```json
-{
-  "contractHash": "ec6a4eb00b6281f6f765ff3d94bf187d153dd42a78627164dbf837e83023defe",
-  "riskScore": 15,
-  "isSecure": true,
-  "auditType": "PRE_DEPLOYMENT",
-  "auditor": "GBWSB2OVP5JIWGJND5C46TAIM7AQH5YJ56576CGOPG3AXAFNHO7FDYPI"
-}
-```
+- **No passwords for wallets**: sign-in is an Ed25519 signature over a one-time, domain- and action-bound challenge; challenges are single-use.
+- **Admin roles** are granted only with `npm run provision-admin` on the server and are re-checked on every `/api/admin` request.
+- **Publishing** never trusts client-supplied scores: the report comes from the server's saved audit, only its owner can publish, and the signed transaction is validated before submission.
+- **Secrets**: never commit `server/.env`. Set your own `JWT_SECRET` in production. Users are told not to paste secrets into submitted code, because code is sent to third-party AI providers.
+- **Data**: see `/terms` (what is stored) and `/cookies` (browser storage and consent).
 
 ---
 
-## 🎨 Theme Customization
+## ☁️ Deployment
 
-Solace uses CSS variables to drive the accent theme throughout the frontend. To update the accent color, modify `--e-global-color-accent` in [`client/app/globals.css`](client/app/globals.css):
-
-```css
-:root {
-  --e-global-color-accent: #C80552; /* Change to any HEX or HSL value */
-}
-```
-All buttons, borders, badges, links, and selections across the entire interface will update immediately.
+- **API → Render**: [`render.yaml`](render.yaml) (`rootDir: server`, health check `/api/health`). Add the secrets from [Configuration](#-configuration) in the Render dashboard.
+- **Client → Netlify**: [`netlify.toml`](netlify.toml) (`base: client`). Set `NEXT_PUBLIC_API_URL` to your API URL.
 
 ---
+
+## 📚 More documentation
+
+- [docs/ADMIN_PROVISIONING.md](docs/ADMIN_PROVISIONING.md): granting and revoking admin access
+- [docs/WALLET_AUTHENTICATION.md](docs/WALLET_AUTHENTICATION.md): the wallet sign-in protocol
+- [PITCH.md](PITCH.md), [PLAN.md](PLAN.md), [SCOPE.md](SCOPE.md), [BUSINESS_PLAN.md](BUSINESS_PLAN.md): pitch, roadmap, grant scope, business plan
+
+## 🎨 Theme
+
+The accent colour is the CSS variable `--e-global-color-accent` (currently `#fdda24`) in [`client/app/globals.css`](client/app/globals.css); keep `--e-global-color-accent-rgb` in sync.
 
 ## 🛡️ License
 
-This project is licensed under the MIT License.
+MIT

@@ -36,6 +36,9 @@ export interface Issue {
   occurrences: number;
   status: IssueStatus;
   resolution_note: string | null;
+  ticket?: string | null;
+  email_status?: string | null;
+  resolved_at?: string | null;
   resolved_by: string | null;
   created_at: string;
   updated_at: string;
@@ -70,8 +73,16 @@ export interface Metrics {
   uptimeSeconds: number;
 }
 
-export async function reportIssue(input: { title: string; description?: string; kind?: string; page?: string; context?: string }) {
-  return call<{ id: string }>('/api/issues', { method: 'POST', body: JSON.stringify(input) }, 'Could not send your report.');
+export async function reportIssue(input: {
+  title: string;
+  description?: string;
+  kind?: string;
+  page?: string;
+  context?: string;
+  /** Where to email the reporter when the issue is resolved. */
+  email?: string;
+}) {
+  return call<{ id: string; ticket?: string }>('/api/issues', { method: 'POST', body: JSON.stringify(input) }, 'Could not send your report.');
 }
 
 export async function sendHeartbeat(visitorId: string, path: string, clientId?: string) {
@@ -131,4 +142,49 @@ export async function fetchAdminPresence() {
 
 export async function fetchAdminMetrics() {
   return (await call<{ metrics: Metrics }>('/api/admin/metrics', {}, 'Failed to load metrics.')).metrics;
+}
+
+/* ------------------------------------------------------------------ */
+/* Notifications & the user's own reports                              */
+/* ------------------------------------------------------------------ */
+
+export interface AppNotification {
+  id: string;
+  type: 'issue_resolved' | 'issue_updated' | string;
+  title: string;
+  body: string | null;
+  link: string | null;
+  meta: { issueId?: string; ticket?: string; status?: string } | null;
+  read_at: string | null;
+  created_at: string;
+}
+
+export async function fetchNotifications(): Promise<{ items: AppNotification[]; unread: number }> {
+  const data = await call<{ items: AppNotification[]; unread: number }>('/api/notifications', {}, 'Could not load notifications.');
+  return { items: data.items || [], unread: data.unread || 0 };
+}
+
+export async function markNotificationsRead(ids: string[] = []) {
+  return call('/api/notifications/read', { method: 'POST', body: JSON.stringify({ ids }) }, 'Could not update notifications.');
+}
+
+export interface MyIssue {
+  id: string;
+  ticket: string;
+  kind: string;
+  severity: string;
+  title: string;
+  description: string | null;
+  page: string | null;
+  status: 'open' | 'in_progress' | 'resolved';
+  resolution_note: string | null;
+  email: string | null;
+  created_at: string;
+  updated_at: string;
+  resolved_at: string | null;
+}
+
+export async function fetchMyIssues(): Promise<MyIssue[]> {
+  const data = await call<{ issues: MyIssue[] }>('/api/issues/mine', {}, 'Could not load your reports.');
+  return data.issues || [];
 }

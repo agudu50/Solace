@@ -1,6 +1,8 @@
 import { Router } from 'express';
 import {
   auditContract,
+  preparePublishAudit,
+  submitPublishAudit,
   healthCheck,
   getContractMetadata,
   getOnChainAuditRecord,
@@ -20,14 +22,18 @@ import {
   submitPackagePurchaseTxHandler,
   consumeCreditHandler,
 } from '../controllers/auditController.js';
+import { getPublishedAudit } from '../controllers/publicAuditController.js';
 
-import { requireAuth, authenticate } from '../middleware/authMiddleware.js';
+import { requireAuth, requireAdmin, authenticate } from '../middleware/authMiddleware.js';
 
 const router = Router();
 
 // Health & Core Audit
 router.get('/health', healthCheck);
 router.post('/audit', authenticate, auditContract);
+router.post('/audit/:auditId/publish/prepare', requireAuth, preparePublishAudit);
+router.post('/audit/:auditId/publish/submit', requireAuth, submitPublishAudit);
+router.get('/public/audits/:digest', getPublishedAudit);
 
 // Prepaid Credit-Based Subscription Packages (30, 60, 90 XLM)
 router.get('/credits/packages', getPackagesHandler);
@@ -48,6 +54,7 @@ router.post('/contract/build-fee-tx', buildFeeTxHandler);
 router.post('/contract/submit-fee-tx', submitFeeTxHandler);
 router.get('/contract/audit/:hash', getOnChainAuditRecord);
 router.get('/contract/telemetry/:contractId', getContractTelemetryHandler);
-router.post('/contract/record', recordAuditOnChain);
+// Platform-paid direct record: administrators only (users publish through /audit/:id/publish/*).
+router.post('/contract/record', requireAdmin, recordAuditOnChain);
 
 export default router;

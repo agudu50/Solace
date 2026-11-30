@@ -1,6 +1,8 @@
 import { Router } from 'express';
-import { authenticate } from '../middleware/authMiddleware.js';
-import { createIssue } from '../services/issueService.js';
+import { authenticate, requireAuth } from '../middleware/authMiddleware.js';
+import { createIssue, listIssuesForReporter } from '../services/issueService.js';
+import { listNotifications, markNotificationsRead } from '../services/notificationService.js';
+import { isValidEmail } from '../services/mailService.js';
 import { getCommunityStats, recordHeartbeat } from '../services/telemetryService.js';
 
 const router = Router();
@@ -52,9 +54,12 @@ router.post('/issues', authenticate, async (req, res) => {
     if (!allowReport(req.ip)) {
       return res.status(429).json({ success: false, error: 'Too many reports. Please try again in a few minutes.' });
     }
-    const { title, description, page, kind, context } = req.body || {};
+    const { title, description, page, kind, context, email } = req.body || {};
     if (!title || typeof title !== 'string' || title.trim().length < 3) {
       return res.status(400).json({ success: false, error: 'Please give the problem a short title.' });
+    }
+    if (email && !isValidEmail(email)) {
+      return res.status(400).json({ success: false, error: 'That email address does not look right.' });
     }
     const details = [description, context ? `\n---\nContext: ${String(context).slice(0, 1500)}` : '']
       .filter(Boolean)
@@ -67,11 +72,47 @@ router.post('/issues', authenticate, async (req, res) => {
       description: details || null,
       page,
       walletAddress: req.user?.address || null,
-      email: req.user?.email || null,
+      email: (email && email.trim()) || req.user?.email || null,
     });
-    res.status(201).json({ success: true, id: issue.id });
+    res.status(201).json({ success: true, id: issue.id, ticket: issue.ticket });
   } catch (err) {
     res.status(500).json({ success: false, error: 'Could not file the report right now.' });
+  }
+});
+
+/**
+ * The signed-in user's own reports.
+ * GET /api/issues/mine
+ */
+router.get('/issues/mine', requireAuth, async (req, res) => {
+  try {
+    const issues = await listIssuesForReporter(req.user.address);
+    res.json({ success: true, issues });
+  } catch (err) {
+    res.status(500).json({ success: false, error: 'Could not load your reports.' });
+  }
+});
+
+/**
+ * Notifications for the signed-in user.
+ * GET  /api/notifications              -> { items, unread }
+ * POST /api/notifications/read { ids? } -> marks given ids (or all) read
+ */
+router.get('/notifications', requireAuth, async (req, res) => {
+  try {
+    const data = await listNotifications({ walletAddress: req.user.address, userId: req.user.id });
+    res.json({ success: true, ...data });
+  } catch (err) {
+    res.status(500).json({ success: false, error: 'Could not load notifications.' });
+  }
+});
+
+router.post('/notifications/read', requireAuth, async (req, res) => {
+  try {
+    await markNotificationsRead({ walletAddress: req.user.address, userId: req.user.id, ids: req.body?.ids || [] });
+    res.json({ success: true });
+  } catch (err) {
+    res.status(500).json({ success: false, error: 'Could not update notifications.' });
   }
 });
 

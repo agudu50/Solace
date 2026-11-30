@@ -11,6 +11,10 @@ import {
   Asset,
   Memo,
   Horizon,
+  Account,
+  authorizeEntry,
+  xdr,
+  StrKey,
 } from '@stellar/stellar-sdk';
 import dotenv from 'dotenv';
 
@@ -580,6 +584,8 @@ export async function submitSignedPackagePurchaseTransaction({ signedXdr, userAd
 }
 
 export default {
+  buildUserPaidAuditRecordTx,
+  submitUserPaidAuditRecordTx,
   getContractInfo,
   getOnChainAudit,
   recordOnChainAudit,
@@ -592,4 +598,179 @@ export default {
   buildPackagePurchaseTransaction,
   submitSignedPackagePurchaseTransaction,
 };
+
+/* ------------------------------------------------------------------ */
+/* User-paid publication of an audit report                             */
+/*                                                                      */
+/* The user's wallet is the transaction source, so it pays the network  */
+/* fee and the storage rent. The Solace auditor key only signs the      */
+/* contract-level authorization for record_audit (auditor.require_auth),*/
+/* which binds the exact arguments: the user cannot change the digest,  */
+/* score or verdict without invalidating that signature.                */
+/* ------------------------------------------------------------------ */
+
+const PUBLISH_AUTH_LEDGERS = 120; // ~10 minutes for the user to sign
+
+function recordAuditArgs({ auditorAddress, reportHash, riskScore, isSecure, auditType }) {
+  return [
+    new Address(auditorAddress).toScVal(),
+    nativeToScVal(reportHash, { type: 'string' }),
+    nativeToScVal(Number(riskScore), { type: 'u32' }),
+    nativeToScVal(Boolean(isSecure), { type: 'bool' }),
+    nativeToScVal(auditType, { type: 'string' }),
+  ];
+}
+
+/**
+ * Build the record_audit transaction for the user to sign and pay.
+ * @returns {{ xdr, feeStroops, resourceFeeStroops, feeXLM, validUntilLedger, networkPassphrase, auditorAddress }}
+ */
+export async function buildUserPaidAuditRecordTx({ userAddress, reportHash, riskScore, isSecure, auditType }) {
+  if (!AUDITOR_SECRET_KEY) throw new Error('AUDITOR_SECRET_KEY is not configured in server environment.');
+  if (!StrKey.isValidEd25519PublicKey(userAddress || '')) throw new Error('A valid Stellar wallet is required to publish.');
+
+  const auditorKeypair = Keypair.fromSecret(AUDITOR_SECRET_KEY);
+  const auditorAddress = auditorKeypair.publicKey();
+  const args = recordAuditArgs({ auditorAddress, reportHash, riskScore, isSecure, auditType });
+
+  let loaded;
+  try {
+    loaded = await server.getAccount(userAddress);
+  } catch (_) {
+    throw new Error('Your wallet account was not found on Stellar Testnet. Fund it (e.g. with Friendbot) and try again.');
+  }
+  const fresh = () => new Account(loaded.accountId(), loaded.sequenceNumber());
+
+  // 1. Simulate in recording mode to discover the auth the contract needs.
+  const draft = new TransactionBuilder(fresh(), { fee: '100', networkPassphrase: NETWORK_PASSPHRASE })
+    .addOperation(new Contract(CONTRACT_ID).call('record_audit', ...args))
+    .setTimeout(300)
+    .build();
+  const sim = await server.simulateTransaction(draft);
+  if (rpc.Api.isSimulationError(sim)) throw new Error(`Could not prepare the Stellar transaction: ${sim.error}`);
+
+  // 2. Solace signs only the auditor authorization entries.
+  const latest = await server.getLatestLedger();
+  const validUntilLedger = latest.sequence + PUBLISH_AUTH_LEDGERS;
+  const authEntries = sim.result?.auth || [];
+  const signedAuth = await Promise.all(
+    authEntries.map((entry) => {
+      // Source-account auth is covered by the user's own transaction signature.
+      if (entry.credentials?.type === 'sorobanCredentialsSourceAccount') return entry;
+      // forAddress makes the SDK refuse to sign anything that isn't the auditor's entry.
+      return authorizeEntry(entry, auditorKeypair, validUntilLedger, NETWORK_PASSPHRASE, auditorAddress);
+    })
+  );
+
+  // 3. Rebuild with the signed auth and simulate again so fees include signature checks.
+  const withAuth = new TransactionBuilder(fresh(), { fee: '100', networkPassphrase: NETWORK_PASSPHRASE })
+    .addOperation(
+      Operation.invokeContractFunction({ contract: CONTRACT_ID, function: 'record_audit', args, auth: signedAuth })
+    )
+    .setTimeout(300)
+    .build();
+  // 'enforce': verify the auditor signatures we attached instead of re-recording auth.
+  // useUpgradedAuth=false: the entries are already signed; asking the RPC to upgrade them again
+  // makes it reject our signatures (Error(Auth, InvalidAction)).
+  const sim2 = await server.simulateTransaction(withAuth, undefined, 'enforce', false);
+  if (rpc.Api.isSimulationError(sim2)) throw new Error(`Could not prepare the Stellar transaction: ${sim2.error}`);
+  const prepared = rpc.assembleTransaction(withAuth, sim2).build();
+
+  const resourceFee = Number(sim2.minResourceFee);
+  const fee = Number(prepared.fee);
+  return {
+    xdr: prepared.toXDR(),
+    feeStroops: fee,
+    resourceFeeStroops: resourceFee,
+    feeXLM: fee / 1e7,
+    validUntilLedger,
+    networkPassphrase: NETWORK_PASSPHRASE,
+    auditorAddress,
+  };
+}
+
+/**
+ * Check the user-signed transaction is exactly the record_audit call we prepared,
+ * submit it, and wait for the result.
+ */
+export async function submitUserPaidAuditRecordTx({ signedXdr, userAddress, reportHash, riskScore, isSecure, auditType }) {
+  let tx;
+  try {
+    tx = TransactionBuilder.fromXDR(signedXdr, NETWORK_PASSPHRASE);
+  } catch (_) {
+    throw new Error('The signed transaction could not be read.');
+  }
+  if (tx.source !== userAddress) throw new Error('The transaction must be paid by your own wallet.');
+  if (!tx.operations || tx.operations.length !== 1 || tx.operations[0].type !== 'invokeHostFunction') {
+    throw new Error('Unexpected transaction contents.');
+  }
+  // Read the host function through the SDK's JSON form (SDK 17 XDR objects serialize to
+  // { invoke_contract: { contract_address, function_name, args: [{ string }, { u32 }, ...] } }).
+  let call = null;
+  try {
+    const json = JSON.parse(JSON.stringify(tx.operations[0].func, (k, v) => (typeof v === 'bigint' ? v.toString() : v)));
+    call = json?.invoke_contract || null;
+  } catch (_) {}
+  if (!call) throw new Error('Unexpected transaction contents.');
+  const a = call.args || [];
+  if (
+    call.contract_address !== CONTRACT_ID ||
+    call.function_name !== 'record_audit' ||
+    a.length !== 5 ||
+    a[1]?.string !== reportHash ||
+    Number(a[2]?.u32) !== Number(riskScore) ||
+    a[3]?.bool !== Boolean(isSecure) ||
+    a[4]?.string !== auditType
+  ) {
+    throw new Error('The signed transaction does not match this report.');
+  }
+
+  const sent = await server.sendTransaction(tx);
+  if (sent.status === 'ERROR') {
+    let code = 'unknown error';
+    try {
+      code = JSON.stringify(sent.errorResult, (k, v) => (typeof v === 'bigint' ? v.toString() : v)).match(/tx[A-Z][A-Za-z]+|tx_[a-z_]+/)?.[0] || code;
+    } catch (_) {}
+    const friendly = {
+      txBadAuth: 'The transaction was not signed by your wallet.',
+      tx_bad_auth: 'The transaction was not signed by your wallet.',
+      txInsufficientBalance: 'Your wallet does not have enough XLM to cover the fee.',
+      tx_insufficient_balance: 'Your wallet does not have enough XLM to cover the fee.',
+      txBadSeq: 'Your wallet sent another transaction in the meantime. Please try publishing again.',
+      tx_bad_seq: 'Your wallet sent another transaction in the meantime. Please try publishing again.',
+      txTooLate: 'The signing window expired. Please try publishing again.',
+      tx_too_late: 'The signing window expired. Please try publishing again.',
+    }[code];
+    throw new Error(friendly || `Stellar rejected the transaction (${code}).`);
+  }
+
+  let result = null;
+  for (let i = 0; i < 20; i++) {
+    await new Promise((r) => setTimeout(r, 1500));
+    result = await server.getTransaction(sent.hash);
+    if (result.status !== 'NOT_FOUND') break;
+  }
+  if (!result || result.status === 'NOT_FOUND') {
+    return { pending: true, transactionHash: sent.hash, explorerUrl: `https://stellar.expert/explorer/testnet/tx/${sent.hash}` };
+  }
+  if (result.status !== 'SUCCESS') throw new Error(`The publish transaction failed on Stellar (${result.status}).`);
+
+  const onChain = await getOnChainAudit(reportHash);
+  let feeCharged = null;
+  try {
+    const r = result.resultXdr;
+    const v = typeof r?.feeCharged === 'function' ? r.feeCharged() : r?.fee_charged ?? r?.feeCharged;
+    feeCharged = v != null ? Number(v.toString()) : null;
+  } catch (_) {}
+  return {
+    pending: false,
+    transactionHash: sent.hash,
+    ledger: result.ledger,
+    feeChargedStroops: feeCharged,
+    contractId: CONTRACT_ID,
+    auditData: onChain.found ? onChain.data : null,
+    explorerUrl: `https://stellar.expert/explorer/testnet/tx/${sent.hash}`,
+    contractExplorerUrl: `https://stellar.expert/explorer/testnet/contract/${CONTRACT_ID}`,
+  };
+}
 

@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import { analyzeContractWithAI, CANDIDATE_MODELS } from '../services/aiAuditor.js';
 import { validateSmartContractCode } from '../services/multiModelAuditor.js';
 import sorobanService from '../services/sorobanService.js';
+import { buildPublicAuditReport } from '../services/auditReportPublishing.js';
 import creditStore, {
   getPackages,
   getUserBalance,
@@ -10,12 +11,12 @@ import creditStore, {
   creditEvents,
   recordPurchaseAttempt,
 } from '../services/creditStore.js';
+import { notificationEvents } from '../services/notificationService.js';
 
 export async function auditContract(req, res, next) {
   try {
     const code = req.body.codeSnippet || req.body.code || req.body.contractCode;
     const isPostDeployment = req.body.isPostDeployment || false;
-    const clientHash = req.body.contractHash;
 
     if (!code || typeof code !== 'string' || code.trim().length === 0) {
       return res.status(400).json({
@@ -34,7 +35,7 @@ export async function auditContract(req, res, next) {
     }
 
     const calculatedHash = crypto.createHash('sha256').update(code).digest('hex');
-    const contractHash = clientHash || calculatedHash;
+    const contractHash = calculatedHash;
     const auditType = isPostDeployment ? 'POST_DEPLOYMENT' : 'PRE_DEPLOYMENT';
 
     const userWallet =
@@ -42,7 +43,7 @@ export async function auditContract(req, res, next) {
       req.body.auditor ||
       req.body.walletAddress ||
       (req.user && req.user.address) ||
-      (req.user && req.user.userId);
+      (req.user && req.user.id);
     const clientFeeReceipt = req.body.feeReceipt;
 
     if (!userWallet && !clientFeeReceipt) {
@@ -101,31 +102,34 @@ export async function auditContract(req, res, next) {
       }
     }
 
-    // Record analysis job in database
+    // Persist the completed report so it can later be published by its owner.
+    let auditId = null;
     try {
       const { readTable, writeTable, usePostgres, query } = await import('../db/db.js');
       const jobId = `job_${Date.now()}_${crypto.randomBytes(6).toString('hex')}`;
       if (usePostgres) {
         await query(
-          `INSERT INTO ai_analysis_jobs (id, user_id, wallet_address, contract_name, contract_hash, credits_reserved, credits_deducted, status, risk_score, model_used, findings_count, completed_at)
-           VALUES ($1, $2, $3, $4, $5, 10, 10, 'COMPLETED', $6, $7, $8, NOW())`,
+          `INSERT INTO ai_analysis_jobs (id, user_id, wallet_address, contract_name, contract_hash, credits_reserved, credits_deducted, status, risk_score, model_used, findings_count, audit_type, report_json, completed_at)
+           VALUES ($1, $2, $3, $4, $5, 10, 10, 'COMPLETED', $6, $7, $8, $9, $10::jsonb, NOW())`,
           [
             jobId,
-            req.user?.userId || null,
-            userWallet || null,
+            req.user?.id || null,
+            req.user?.address || (req.user ? null : userWallet) || null,
             req.body.contractName || 'Soroban Contract',
             contractHash,
             report.riskScore,
             report.modelUsed || 'Gemini Flash AST',
             report.vulnerabilities?.length || 0,
+            auditType,
+            JSON.stringify(report),
           ]
         );
       } else {
         const jobs = readTable('ai_analysis_jobs');
         jobs.unshift({
           id: jobId,
-          user_id: req.user?.userId || null,
-          wallet_address: userWallet || null,
+          user_id: req.user?.id || null,
+          wallet_address: req.user?.address || (req.user ? null : userWallet) || null,
           contract_name: req.body.contractName || 'Soroban Contract',
           contract_hash: contractHash,
           credits_reserved: 10,
@@ -134,12 +138,17 @@ export async function auditContract(req, res, next) {
           risk_score: report.riskScore,
           model_used: report.modelUsed || 'Gemini Flash AST',
           findings_count: report.vulnerabilities?.length || 0,
+          audit_type: auditType,
+          report_json: report,
           created_at: new Date().toISOString(),
           completed_at: new Date().toISOString(),
         });
         writeTable('ai_analysis_jobs', jobs);
       }
-    } catch (_) {}
+      auditId = jobId;
+    } catch (persistError) {
+      console.error(`[!] [Audit] Could not save report for publishing: ${persistError.message}`);
+    }
 
     console.log(
       `[✓] [Audit] Analysis completed via ${report.modelUsed || 'Solace AI Engine'} | Risk: ${report.riskScore}/100 | Vulnerabilities: ${report.vulnerabilities?.length || 0}`
@@ -179,6 +188,7 @@ export async function auditContract(req, res, next) {
     return res.status(200).json({
       success: true,
       data: report,
+      auditId,
       contractHash,
       auditType,
       report,
@@ -189,6 +199,165 @@ export async function auditContract(req, res, next) {
   } catch (error) {
     console.error(`[!] [Audit] Request failed: ${error.message}`);
     next(error);
+  }
+}
+
+/**
+ * Load an audit the caller owns, with the public report derived from the
+ * server's own saved result (never from client input).
+ * Returns { error: [status, message] } or { job, publicReport, canonicalReport, reportDigest, riskScore }.
+ */
+async function loadPublishableAudit(req) {
+  const { auditId } = req.params;
+  if (!/^job_[a-zA-Z0-9_]{1,60}$/.test(auditId || '')) return { error: [400, 'Invalid audit ID.'] };
+  const { query } = await import('../db/db.js');
+  const job = (await query('SELECT * FROM ai_analysis_jobs WHERE id = $1 LIMIT 1', [auditId])).rows[0];
+  if (!job) return { error: [404, 'This audit is not available to publish.'] };
+  const isOwner = job.user_id === req.user.id || Boolean(req.user.address && job.wallet_address === req.user.address);
+  if (!isOwner) return { error: [403, 'You can only publish your own audits.'] };
+  const report = typeof job.report_json === 'string' ? JSON.parse(job.report_json) : job.report_json;
+  if (!report || !Array.isArray(report.vulnerabilities)) return { error: [409, 'This audit does not have a saved report to publish.'] };
+  return { auditId, job, ...buildPublicAuditReport(auditId, job, report) };
+}
+
+async function findPublication(auditId) {
+  const { query } = await import('../db/db.js');
+  return (await query('SELECT * FROM published_audit_reports WHERE audit_id = $1 LIMIT 1', [auditId])).rows[0] || null;
+}
+
+async function savePublication(record) {
+  const { readTable, writeTable, usePostgres, query } = await import('../db/db.js');
+  if (usePostgres) {
+    await query(
+      `INSERT INTO published_audit_reports (audit_id, report_digest, canonical_report_json, transaction_hash, contract_id, explorer_url)
+       VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT DO NOTHING`,
+      [record.audit_id, record.report_digest, record.canonical_report_json, record.transaction_hash, record.contract_id, record.explorer_url]
+    );
+  } else {
+    const records = readTable('published_audit_reports');
+    if (!records.some((item) => item.audit_id === record.audit_id)) {
+      records.unshift(record);
+      writeTable('published_audit_reports', records);
+    }
+  }
+  return (await findPublication(record.audit_id)) || record;
+}
+
+const publicationResponse = (saved) => ({
+  success: true,
+  published: true,
+  digest: saved.report_digest,
+  transactionHash: saved.transaction_hash,
+  contractId: saved.contract_id,
+  explorerUrl: saved.explorer_url,
+});
+
+/**
+ * Step 1 of publishing: build the record_audit transaction with the user's wallet
+ * as the fee payer. Solace co-signs only the auditor authorization.
+ * POST /api/audit/:auditId/publish/prepare
+ * -> { xdr, networkPassphrase, feeXLM, feeStroops, resourceFeeStroops, digest }  or  { published: true, ... }
+ */
+export async function preparePublishAudit(req, res) {
+  try {
+    const a = await loadPublishableAudit(req);
+    if (a.error) return res.status(a.error[0]).json({ success: false, error: a.error[1] });
+    if (!req.user.address) return res.status(400).json({ success: false, error: 'Connect a Stellar wallet to publish. Its account pays the network fee.' });
+
+    const existing = await findPublication(a.auditId);
+    if (existing) return res.status(200).json(publicationResponse(existing));
+
+    // Already on chain (e.g. a previous attempt confirmed after a timeout): just record it, no new fee.
+    const onChain = await sorobanService.getOnChainAudit(a.reportDigest);
+    if (onChain.found) {
+      const info = sorobanService.getContractInfo();
+      const saved = await savePublication({
+        audit_id: a.auditId,
+        report_digest: a.reportDigest,
+        canonical_report_json: a.canonicalReport,
+        transaction_hash: '',
+        contract_id: info.contractId,
+        explorer_url: info.explorerUrl || `https://stellar.expert/explorer/testnet/contract/${info.contractId}`,
+      });
+      return res.status(200).json(publicationResponse(saved));
+    }
+
+    const built = await sorobanService.buildUserPaidAuditRecordTx({
+      userAddress: req.user.address,
+      reportHash: a.reportDigest,
+      riskScore: a.riskScore,
+      isSecure: a.publicReport.isSecure,
+      auditType: a.publicReport.auditType,
+    });
+    return res.status(200).json({
+      success: true,
+      published: false,
+      digest: a.reportDigest,
+      xdr: built.xdr,
+      networkPassphrase: built.networkPassphrase,
+      feeXLM: built.feeXLM,
+      feeStroops: built.feeStroops,
+      resourceFeeStroops: built.resourceFeeStroops,
+      validUntilLedger: built.validUntilLedger,
+    });
+  } catch (error) {
+    console.error(`[!] [Publish] Prepare failed: ${error.message}`);
+    return res.status(502).json({ success: false, error: error.message || 'Could not prepare the publish transaction.' });
+  }
+}
+
+/**
+ * Step 2: verify the wallet-signed transaction is exactly the one we prepared,
+ * submit it, confirm the on-chain record and save the publication.
+ * POST /api/audit/:auditId/publish/submit  { signedXdr }
+ */
+export async function submitPublishAudit(req, res) {
+  try {
+    const a = await loadPublishableAudit(req);
+    if (a.error) return res.status(a.error[0]).json({ success: false, error: a.error[1] });
+    const existing = await findPublication(a.auditId);
+    if (existing) return res.status(200).json(publicationResponse(existing));
+
+    const signedXdr = req.body?.signedXdr;
+    if (!signedXdr || typeof signedXdr !== 'string') return res.status(400).json({ success: false, error: 'signedXdr is required.' });
+
+    const result = await sorobanService.submitUserPaidAuditRecordTx({
+      signedXdr,
+      userAddress: req.user.address,
+      reportHash: a.reportDigest,
+      riskScore: a.riskScore,
+      isSecure: a.publicReport.isSecure,
+      auditType: a.publicReport.auditType,
+    });
+    if (result.pending) {
+      return res.status(202).json({
+        success: false,
+        pending: true,
+        transactionHash: result.transactionHash,
+        error: 'Submitted to Stellar but not confirmed yet. Check again in a moment.',
+      });
+    }
+
+    const d = result.auditData || {};
+    const ok =
+      (d.contract_hash || d.contractHash) === a.reportDigest &&
+      Number(d.risk_score ?? d.riskScore) === a.riskScore &&
+      (d.is_secure ?? d.isSecure) === a.publicReport.isSecure &&
+      (d.audit_type || d.auditType) === a.publicReport.auditType;
+    if (!ok) return res.status(409).json({ success: false, error: 'The Stellar record did not match this report.' });
+
+    const saved = await savePublication({
+      audit_id: a.auditId,
+      report_digest: a.reportDigest,
+      canonical_report_json: a.canonicalReport,
+      transaction_hash: result.transactionHash,
+      contract_id: result.contractId,
+      explorer_url: result.explorerUrl,
+    });
+    return res.status(201).json({ ...publicationResponse(saved), feeChargedStroops: result.feeChargedStroops });
+  } catch (error) {
+    console.error(`[!] [Publish] Submit failed: ${error.message}`);
+    return res.status(400).json({ success: false, error: error.message || 'Could not publish this audit right now.' });
   }
 }
 
@@ -459,12 +628,19 @@ data: ${JSON.stringify(data)}
   };
   creditEvents.on('change', onChange);
 
+  // Content-free ping: the browser fetches the actual notifications with its session.
+  const onNotify = (evt) => {
+    if (evt.walletAddress === address) send('notify', { at: new Date().toISOString() });
+  };
+  notificationEvents.on('new', onNotify);
+
   // Comment ping keeps proxies and the browser from closing an idle stream.
   const heartbeat = setInterval(() => res.write(': ping\n\n'), 25000);
 
   req.on('close', () => {
     clearInterval(heartbeat);
     creditEvents.off('change', onChange);
+    notificationEvents.off('new', onNotify);
   });
 }
 

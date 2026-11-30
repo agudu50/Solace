@@ -120,11 +120,8 @@ async function createTablesPostgres() {
         ALTER TABLE users ALTER COLUMN wallet_address DROP NOT NULL;
       EXCEPTION WHEN OTHERS THEN NULL;
       END;
-    END $;
+    END $$;
 
-    -- Terms & Conditions acceptance (own statements so an unrelated failure above can't skip them)
-    ALTER TABLE users ADD COLUMN IF NOT EXISTS terms_version VARCHAR(32);
-    ALTER TABLE users ADD COLUMN IF NOT EXISTS terms_accepted_at TIMESTAMPTZ;
 
     CREATE TABLE IF NOT EXISTS wallet_associations (
       id VARCHAR(64) PRIMARY KEY,
@@ -220,8 +217,23 @@ async function createTablesPostgres() {
       risk_score INTEGER,
       model_used VARCHAR(64),
       findings_count INTEGER DEFAULT 0,
+      audit_type VARCHAR(32) NOT NULL DEFAULT 'PRE_DEPLOYMENT',
+      report_json JSONB,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
       completed_at TIMESTAMPTZ
+    );
+
+    ALTER TABLE ai_analysis_jobs ADD COLUMN IF NOT EXISTS audit_type VARCHAR(32) NOT NULL DEFAULT 'PRE_DEPLOYMENT';
+    ALTER TABLE ai_analysis_jobs ADD COLUMN IF NOT EXISTS report_json JSONB;
+
+    CREATE TABLE IF NOT EXISTS published_audit_reports (
+      audit_id VARCHAR(64) PRIMARY KEY REFERENCES ai_analysis_jobs(id) ON DELETE CASCADE,
+      report_digest VARCHAR(64) UNIQUE NOT NULL,
+      canonical_report_json TEXT NOT NULL,
+      transaction_hash VARCHAR(128) NOT NULL,
+      contract_id VARCHAR(56) NOT NULL,
+      explorer_url TEXT NOT NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
 
     CREATE TABLE IF NOT EXISTS contract_audits (
@@ -279,6 +291,32 @@ async function createTablesPostgres() {
     CREATE INDEX IF NOT EXISTS idx_credit_tx_wallet ON credit_transactions(wallet_address);
     CREATE INDEX IF NOT EXISTS idx_audits_wallet ON contract_audits(wallet_address);
     CREATE INDEX IF NOT EXISTS idx_audits_hash ON contract_audits(contract_hash);
+
+    -- Later additions: run after every CREATE TABLE above so they work on a fresh database.
+    -- Issue tickets: short public id, reporter email delivery status
+    ALTER TABLE issues ADD COLUMN IF NOT EXISTS ticket VARCHAR(16);
+    ALTER TABLE issues ADD COLUMN IF NOT EXISTS email_status VARCHAR(128);
+    ALTER TABLE issues ADD COLUMN IF NOT EXISTS resolved_at TIMESTAMPTZ;
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_issues_ticket ON issues(ticket);
+
+    -- In-app notifications (issue updates, etc.)
+    CREATE TABLE IF NOT EXISTS notifications (
+      id VARCHAR(64) PRIMARY KEY,
+      wallet_address VARCHAR(56),
+      user_id VARCHAR(64),
+      type VARCHAR(48) NOT NULL,
+      title VARCHAR(256) NOT NULL,
+      body TEXT,
+      link VARCHAR(512),
+      meta JSONB,
+      read_at TIMESTAMPTZ,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+    CREATE INDEX IF NOT EXISTS idx_notifications_wallet ON notifications(wallet_address, created_at DESC);
+
+    -- Terms & Conditions acceptance (own statements so an unrelated failure above can't skip them)
+    ALTER TABLE users ADD COLUMN IF NOT EXISTS terms_version VARCHAR(32);
+    ALTER TABLE users ADD COLUMN IF NOT EXISTS terms_accepted_at TIMESTAMPTZ;
   `;
 
   await pool.query(schemaSql);
@@ -377,10 +415,12 @@ const TABLES = [
   'sessions',
   'audit_logs',
   'credit_balances',
+  'notifications',
   'credit_transactions',
   'contract_audits',
   'payments',
   'ai_analysis_jobs',
+  'published_audit_reports',
   'issues',
 ];
 
