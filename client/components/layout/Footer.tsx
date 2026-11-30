@@ -130,6 +130,10 @@ export default function Footer() {
               Reports
             </Link>
             <span className="text-slate-300 dark:text-slate-700">•</span>
+            <Link href="/terms" className="hover:text-accent transition">
+              Terms
+            </Link>
+            <span className="text-slate-300 dark:text-slate-700">•</span>
             <button type="button" onClick={() => openReportIssue()} className="hover:text-accent transition cursor-pointer">
               Report a problem
             </button>
@@ -201,6 +205,12 @@ export default function Footer() {
                 <Link href="/reports" className="hover:text-accent transition flex items-center gap-1.5">
                   <FileText className="w-3.5 h-3.5 text-accent" />
                   <span>Verified Ledger Reports</span>
+                </Link>
+              </li>
+              <li>
+                <Link href="/terms" className="hover:text-accent transition flex items-center gap-1.5">
+                  <FileText className="w-3.5 h-3.5 text-accent" />
+                  <span>Terms &amp; Conditions</span>
                 </Link>
               </li>
               {/* Admin entry is only shown to administrators. */}

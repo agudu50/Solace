@@ -29,14 +29,14 @@ export const AUDIT_PACKAGES = {
     priceStroops: '300000000',
     credits: 3,
     pricePerAuditXLM: 10,
-    badge: 'Popular for MVPs',
-    description: 'Prepaid 3 smart contract security audits. Unused credits never expire and roll over indefinitely.',
+    badge: 'Popular',
+    description: '3 full contract audits. Credits never expire.',
     features: [
-      '3 Complete AST Invariant Audits',
-      'No Expiration Date (Use At Your Own Pace)',
-      'On-Chain SHA-256 Ledger Provenance',
-      'Solace AI Remediation Patches',
-      'Full CI/CD & CLI Compatibility',
+      '3 full contract audits',
+      'Credits never expire',
+      'Audit records saved to Stellar',
+      'AI-suggested code fixes',
+      'Works with developer tools and automated builds',
     ],
   },
   2: {
@@ -47,13 +47,13 @@ export const AUDIT_PACKAGES = {
     credits: 6,
     pricePerAuditXLM: 10,
     badge: 'Best Value',
-    description: 'Prepaid 6 smart contract security audits for active protocol teams and recurring deployments.',
+    description: '6 full audits for teams that review contracts regularly.',
     features: [
-      '6 Complete AST Invariant Audits',
-      'No Expiration Date (Never Expire)',
-      'Priority Flash AI Multi-Model Invariant Checks',
-      'Storage TTL & Auth Invariant Verification',
-      'Direct Stellar Expert Verifiable Badges',
+      '6 full contract audits',
+      'Credits never expire',
+      'Priority reviews using multiple AI models',
+      'Checks contract access and data storage time limits',
+      'Public results you can verify on Stellar Expert',
     ],
   },
   3: {
@@ -63,14 +63,14 @@ export const AUDIT_PACKAGES = {
     priceStroops: '900000000',
     credits: 9,
     pricePerAuditXLM: 10,
-    badge: 'Protocol Standard',
-    description: 'Prepaid 9 smart contract security audits for production DeFi vaults, DEXes, and DAO governance.',
+    badge: 'For teams',
+    description: '9 full audits for live apps, exchanges, and community projects.',
     features: [
-      '9 Complete AST Invariant Audits',
-      'No Expiration Date (Roll Over Forever)',
-      'Comprehensive Multi-Vector Exploit Traps',
-      'Auditor Multi-Sig Ledger Proof Inscriptions',
-      'Continuous Production State Invariance',
+      '9 full contract audits',
+      'Credits never expire',
+      'Checks for a wide range of security problems',
+      'Signed audit records saved to Stellar',
+      'Extra checks for contracts already in use',
     ],
   },
 };
@@ -145,9 +145,11 @@ export function getUserRecord(userAddress) {
       purchases: [],
       consumptions: [],
       adjustments: [],
+      failedPurchases: [],
     };
   }
   if (!store.users[normalized].adjustments) store.users[normalized].adjustments = [];
+  if (!store.users[normalized].failedPurchases) store.users[normalized].failedPurchases = [];
   return store.users[normalized];
 }
 
@@ -319,6 +321,35 @@ export function adjustCredits({ userAddress, delta, reason, actor }) {
   return { ...getUserBalance(normalized), adjustment: entry };
 }
 
+/**
+ * Record a purchase that did not complete, so the user can see it in their
+ * history and report it. status: FAILED (error) or CANCELLED (user declined).
+ * stage: BUILD | SIGN | SUBMIT | UNKNOWN. No credits change.
+ */
+export function recordPurchaseAttempt({ userAddress, packageId, status, stage, error, txHash }) {
+  if (!userAddress) return null;
+  const normalized = userAddress.trim();
+  const record = getUserRecord(normalized);
+  const pkg = getPackageById(packageId);
+  const entry = {
+    id: `fail_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+    packageId: pkg?.id ?? (Number(packageId) || null),
+    packageName: pkg?.name || 'Credit',
+    credits: pkg?.credits ?? 0,
+    priceXLM: pkg?.priceXLM ?? null,
+    status: status === 'CANCELLED' ? 'CANCELLED' : 'FAILED',
+    stage: ['BUILD', 'SIGN', 'SUBMIT'].includes(stage) ? stage : 'UNKNOWN',
+    error: String(error || '').slice(0, 500),
+    txHash: txHash || null,
+    timestamp: new Date().toISOString(),
+  };
+  record.failedPurchases.unshift(entry);
+  record.failedPurchases = record.failedPurchases.slice(0, 50);
+  saveStore();
+  emitChange(normalized, 'PURCHASE_FAILED', 0);
+  return entry;
+}
+
 export function getUserHistory(userAddress) {
   const record = getUserRecord(userAddress);
   if (!record) {
@@ -331,6 +362,7 @@ export function getUserHistory(userAddress) {
     purchases: record.purchases,
     consumptions: record.consumptions,
     adjustments: record.adjustments || [],
+    failedPurchases: record.failedPurchases || [],
   };
 }
 
@@ -342,6 +374,7 @@ export default {
   recordPackagePurchase,
   consumeCreditForContract,
   adjustCredits,
+  recordPurchaseAttempt,
   getUserHistory,
   creditEvents,
 };

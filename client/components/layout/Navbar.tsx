@@ -32,12 +32,14 @@ import {
   Sparkles,
   Coins,
   Receipt,
+  MessageSquareWarning,
   User,
 } from 'lucide-react';
 import { connectWallet, detectWalletNetwork, CONTRACT_ID } from '../../utils/solaceService';
 import { useWallet } from '../../context/WalletContext';
 import { useToast } from '../../context/ToastContext';
 import PricingModal from '../pricing/PricingModal';
+import { openReportIssue } from './ReportIssueDialog';
 export default function Navbar() {
   const pathname = usePathname();
   const router = useRouter();
@@ -160,6 +162,7 @@ export default function Navbar() {
     { label: 'Dashboard', href: '/dashboard', icon: LayoutDashboard },
     { label: 'Audit Studio', href: '/audit', icon: ShieldCheck },
     { label: 'Reports', href: '/reports', icon: FileText },
+    { label: 'Credit history', href: '/credits', icon: Receipt },
     ...(isAdmin ? [{ label: 'Admin Console', href: '/admin', icon: Terminal }] : []),
   ];
 
@@ -298,6 +301,7 @@ export default function Navbar() {
                   {[
                     { label: 'Buy credits', icon: Coins, onClick: () => setShowPricingModal(true) },
                     { label: 'Credit history', icon: Receipt, onClick: () => router.push('/credits') },
+                    { label: 'Report a problem', icon: MessageSquareWarning, onClick: () => openReportIssue() },
                     { label: 'Account & session', icon: User, onClick: () => setShowWalletModal(true) },
                     {
                       label: 'Search audit by hash',

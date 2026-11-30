@@ -120,7 +120,11 @@ async function createTablesPostgres() {
         ALTER TABLE users ALTER COLUMN wallet_address DROP NOT NULL;
       EXCEPTION WHEN OTHERS THEN NULL;
       END;
-    END $$;
+    END $;
+
+    -- Terms & Conditions acceptance (own statements so an unrelated failure above can't skip them)
+    ALTER TABLE users ADD COLUMN IF NOT EXISTS terms_version VARCHAR(32);
+    ALTER TABLE users ADD COLUMN IF NOT EXISTS terms_accepted_at TIMESTAMPTZ;
 
     CREATE TABLE IF NOT EXISTS wallet_associations (
       id VARCHAR(64) PRIMARY KEY,

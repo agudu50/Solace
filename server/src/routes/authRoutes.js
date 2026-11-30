@@ -3,6 +3,8 @@ import {
   getChallengeHandler,
   verifyChallengeHandler,
   getMeHandler,
+  getTermsHandler,
+  acceptTermsHandler,
   logoutHandler,
   evaluatorSignHandler,
   registerEmailHandler,
@@ -30,6 +32,8 @@ router.post('/wallet-login', walletLoginHandler);
 
 // Authenticated Session Endpoints
 router.get('/me', requireAuth, getMeHandler);
+router.get('/terms', requireAuth, getTermsHandler);
+router.post('/terms/accept', requireAuth, acceptTermsHandler);
 router.post('/logout', logoutHandler);
 router.post('/link-wallet', requireAuth, linkWalletHandler);
 

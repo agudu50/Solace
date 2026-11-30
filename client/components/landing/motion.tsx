@@ -31,7 +31,7 @@ export function Reveal({
   return (
     <Comp
       className={className}
-      initial={{ opacity: 0, y: 10 }}
+      initial={{ opacity: 1, y: 10 }}
       whileInView={{ opacity: 1, y: 0 }}
       viewport={{ once: true, margin: '-40px' }}
       transition={{ duration: 0.35, delay, ease: EASE_OUT }}
@@ -81,12 +81,17 @@ export function CountUp({ value, duration = 1.4 }: { value: string; duration?: n
 
 /** True while the element is on screen and the tab is visible. Used to pause loops. */
 export function useActive<T extends Element>(ref: React.RefObject<T>) {
-  const inView = useInView(ref, { margin: '-10% 0px' });
+  const inView = useInView(ref, { margin: '-10% 0px', initial: true });
   const [visible, setVisible] = useState(true);
   useEffect(() => {
     const onChange = () => setVisible(document.visibilityState === 'visible');
+    onChange();
     document.addEventListener('visibilitychange', onChange);
-    return () => document.removeEventListener('visibilitychange', onChange);
+    window.addEventListener('pageshow', onChange);
+    return () => {
+      document.removeEventListener('visibilitychange', onChange);
+      window.removeEventListener('pageshow', onChange);
+    };
   }, []);
   return inView && visible;
 }

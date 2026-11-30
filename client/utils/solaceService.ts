@@ -328,14 +328,14 @@ export const PREPAID_PACKAGES: AuditPackage[] = [
     priceStroops: '300000000',
     credits: 3,
     pricePerAuditXLM: 10,
-    badge: 'Popular for MVPs',
-    description: 'Prepaid 3 smart contract security audits. Unused credits never expire and roll over indefinitely.',
+    badge: 'Popular',
+    description: '3 full contract audits. Credits never expire.',
     features: [
-      '3 Complete AST Invariant Audits',
-      'No Expiration Date (Use At Your Own Pace)',
-      'On-Chain SHA-256 Ledger Provenance',
-      'Solace AI Remediation Patches',
-      'Full CI/CD & CLI Compatibility',
+      '3 full contract audits',
+      'Credits never expire',
+      'Audit records saved to Stellar',
+      'AI-suggested code fixes',
+      'Works with developer tools and automated builds',
     ],
   },
   {
@@ -346,13 +346,13 @@ export const PREPAID_PACKAGES: AuditPackage[] = [
     credits: 6,
     pricePerAuditXLM: 10,
     badge: 'Best Value',
-    description: 'Prepaid 6 smart contract security audits for active protocol teams and recurring deployments.',
+    description: '6 full audits for teams that review contracts regularly.',
     features: [
-      '6 Complete AST Invariant Audits',
-      'No Expiration Date (Never Expire)',
-      'Priority Flash AI Multi-Model Invariant Checks',
-      'Storage TTL & Auth Invariant Verification',
-      'Direct Stellar Expert Verifiable Badges',
+      '6 full contract audits',
+      'Credits never expire',
+      'Priority reviews using multiple AI models',
+      'Checks contract access and data storage time limits',
+      'Public results you can verify on Stellar Expert',
     ],
   },
   {
@@ -362,14 +362,14 @@ export const PREPAID_PACKAGES: AuditPackage[] = [
     priceStroops: '900000000',
     credits: 9,
     pricePerAuditXLM: 10,
-    badge: 'Protocol Standard',
-    description: 'Prepaid 9 smart contract security audits for production DeFi vaults, DEXes, and DAO governance.',
+    badge: 'For teams',
+    description: '9 full audits for live apps, exchanges, and community projects.',
     features: [
-      '9 Complete AST Invariant Audits',
-      'No Expiration Date (Roll Over Forever)',
-      'Comprehensive Multi-Vector Exploit Traps',
-      'Auditor Multi-Sig Ledger Proof Inscriptions',
-      'Continuous Production State Invariance',
+      '9 full contract audits',
+      'Credits never expire',
+      'Checks for a wide range of security problems',
+      'Signed audit records saved to Stellar',
+      'Extra checks for contracts already in use',
     ],
   },
 ];
@@ -416,6 +416,19 @@ export interface CreditHistory {
     contractHash: string;
     timestamp: string;
     remainingCredits: number;
+  }>;
+  /** Purchases that failed or were cancelled; no credits were added. */
+  failedPurchases: Array<{
+    id: string;
+    packageId: number | null;
+    packageName: string;
+    credits: number;
+    priceXLM: number | null;
+    status: 'FAILED' | 'CANCELLED';
+    stage: 'BUILD' | 'SIGN' | 'SUBMIT' | 'UNKNOWN';
+    error: string;
+    txHash: string | null;
+    timestamp: string;
   }>;
   /** Credits granted or removed by an administrator. */
   adjustments: Array<{
@@ -524,6 +537,7 @@ export async function fetchUserCreditHistory(userAddress: string): Promise<Credi
       purchases: [],
       consumptions: [],
       adjustments: [],
+      failedPurchases: [],
     };
   }
 
@@ -537,6 +551,7 @@ export async function fetchUserCreditHistory(userAddress: string): Promise<Credi
           purchases: data.purchases || [],
           consumptions: data.consumptions || [],
           adjustments: data.adjustments || [],
+          failedPurchases: data.failedPurchases || [],
         };
       }
     }
@@ -547,6 +562,7 @@ export async function fetchUserCreditHistory(userAddress: string): Promise<Credi
     purchases: [],
     consumptions: [],
     adjustments: [],
+    failedPurchases: [],
   };
 }
 
@@ -554,10 +570,47 @@ export async function fetchUserCreditHistory(userAddress: string): Promise<Credi
  * Purchase a prepaid audit package (30 XLM for 3 audits, 60 XLM for 6 audits, or 90 XLM for 9 audits)
  * Triggers Freighter wallet extension popup for user authorization and broadcasts on-chain.
  */
+type PurchaseStage = 'BUILD' | 'SIGN' | 'SUBMIT';
+
+/**
+ * Record a purchase that failed before reaching the server (build or signing),
+ * so it shows up in the user's credit history and can be reported. Best effort:
+ * never blocks or masks the original error. Submit-stage failures are recorded
+ * by the server itself.
+ */
+async function reportPurchaseAttempt(packageId: number, stage: PurchaseStage, err: unknown) {
+  try {
+    const message = (err as any)?.message || String(err || '');
+    const cancelled = /declin|cancel|reject|denied/i.test(message);
+    const token = typeof window !== 'undefined' ? sessionStorage.getItem('solace_auth_token') || '' : '';
+    await fetch(`${API_BASE_URL}/api/credits/purchase-attempt`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+      credentials: 'include',
+      body: JSON.stringify({ packageId, stage, status: cancelled ? 'CANCELLED' : 'FAILED', error: message.slice(0, 500) }),
+    });
+  } catch (_) {}
+}
+
 export async function purchaseCreditPackage(
   userAddress: string,
   packageId: number,
   network: 'testnet' | 'mainnet' = 'testnet'
+): Promise<CreditPurchaseReceipt> {
+  const progress = { stage: 'BUILD' as PurchaseStage };
+  try {
+    return await runCreditPurchase(userAddress, packageId, network, progress);
+  } catch (err) {
+    if (userAddress && progress.stage !== 'SUBMIT') reportPurchaseAttempt(packageId, progress.stage, err);
+    throw err;
+  }
+}
+
+async function runCreditPurchase(
+  userAddress: string,
+  packageId: number,
+  network: 'testnet' | 'mainnet',
+  progress: { stage: PurchaseStage }
 ): Promise<CreditPurchaseReceipt> {
   if (!userAddress) {
     throw new Error('User wallet address is required to purchase an audit package.');
@@ -580,6 +633,7 @@ export async function purchaseCreditPackage(
   }
 
   // 2. Prompt Freighter browser extension to sign the package payment
+  progress.stage = 'SIGN';
   let signResult: any;
   try {
     signResult = await signTransaction(buildData.xdr, {
@@ -613,6 +667,7 @@ export async function purchaseCreditPackage(
   }
 
   // 3. Broadcast to Stellar network via Horizon
+  progress.stage = 'SUBMIT';
   const submitRes = await fetch(`${API_BASE_URL}/api/credits/submit-purchase-tx`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },

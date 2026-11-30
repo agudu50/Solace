@@ -982,5 +982,17 @@
     "expires_at": "2026-11-29T21:48:49.472Z",
     "used": false,
     "created_at": "2026-11-29T21:48:54.465Z"
+  },
+  {
+    "id": "ch_0ad94d821589a5c50f4ced7da55c090d",
+    "wallet_address": "GA3NOSGPV3YJKWWPG4XAVXFTD23HUZ2MXKNJ5TFWYRAFWVYDXWJH4WYT",
+    "nonce": "f3092f2b67fa6f01184558a05f2f6d2fb56ab976cf9da78f5bd065275877b732",
+    "domain": "localhost",
+    "action": "solace-auth-login",
+    "message": "Solace Security Auditor Authentication\n\nDomain: localhost\nAuditor Wallet: GA3NOSGPV3YJKWWPG4XAVXFTD23HUZ2MXKNJ5TFWYRAFWVYDXWJH4WYT\nAction: solace-auth-login\nNonce: f3092f2b67fa6f01184558a05f2f6d2fb56ab976cf9da78f5bd065275877b732\nIssued At: 2026-11-30T10:58:34.675Z\nExpires At: 2026-11-30T11:03:34.675Z\n\nNotice: Sign this message with your Stellar keypair to securely authenticate your auditor session. This cryptographic signature operates completely off-chain and will never cost any network fees.",
+    "issued_at": "2026-11-30T10:58:34.675Z",
+    "expires_at": "2026-11-30T11:03:34.675Z",
+    "used": false,
+    "created_at": "2026-11-30T10:58:34.675Z"
   }
 ]

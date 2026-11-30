@@ -10,6 +10,10 @@ import { btn } from '../landing/primitives';
 export interface ReportIssueDetail {
   title?: string;
   context?: string;
+  /** Pre-selects the category: bug | audit | payment | account | other. */
+  kind?: string;
+  /** Pre-fills the description so the user only has to add their own words. */
+  description?: string;
 }
 
 /** Opens the dialog from anywhere: `openReportIssue({ title, context })`. */
@@ -44,8 +48,8 @@ export default function ReportIssueDialog() {
       const d = (e as CustomEvent<ReportIssueDetail>).detail || {};
       setTitle(d.title || '');
       setContext(d.context || '');
-      setDescription('');
-      setKind('bug');
+      setDescription(d.description || '');
+      setKind(d.kind && ['bug', 'audit', 'payment', 'account', 'other'].includes(d.kind) ? d.kind : 'bug');
       setOpen(true);
     };
     window.addEventListener('solace:report-issue', onOpen);

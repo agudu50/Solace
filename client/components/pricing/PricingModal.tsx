@@ -144,7 +144,7 @@ export default function PricingModal({ isOpen, onClose, onPurchaseSuccess }: Pri
                 Buy audit credits
               </h2>
               <p className="mt-0.5 text-[13px] text-slate-500 dark:text-slate-400">
-                One credit runs one full contract audit. Credits never expire.
+                One credit pays for one full audit. Credits never expire.
               </p>
             </div>
           </div>
@@ -268,7 +268,7 @@ export default function PricingModal({ isOpen, onClose, onPurchaseSuccess }: Pri
 
           <p className="mt-5 flex items-start gap-2 text-xs text-slate-500 dark:text-slate-400">
             <InfinityIcon className="w-4 h-4 shrink-0 text-slate-400" />
-            Prepaid bundles, not a subscription. Unused credits roll over forever and you&apos;re never charged automatically.
+            One-time purchase, not a subscription. Credits never expire, and you won&apos;t be charged again automatically.
           </p>
         </div>
 
@@ -286,7 +286,7 @@ export default function PricingModal({ isOpen, onClose, onPurchaseSuccess }: Pri
                   <span className="font-semibold">{selected.name}</span> · {selected.credits} audit credits
                 </p>
                 <p className="text-xs text-slate-500">
-                  Paid in XLM on Stellar {network === 'mainnet' ? 'Mainnet' : 'Testnet'} via Freighter
+                  Paid in XLM using Freighter on Stellar {network === 'mainnet' ? 'Mainnet' : 'Testnet'}
                   {balance !== null && ` · balance after: ${balance + selected.credits}`}
                 </p>
               </>

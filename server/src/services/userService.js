@@ -468,6 +468,37 @@ export async function recordLogin(walletAddress) {
 }
 
 /**
+ * Terms & Conditions acceptance, keyed by user id (works for wallet and email accounts).
+ */
+export async function getTermsAcceptance(userId) {
+  if (!userId) return null;
+  if (usePostgres) {
+    const r = await query('SELECT terms_version, terms_accepted_at FROM users WHERE id = $1 LIMIT 1', [userId]);
+    const row = r.rows[0];
+    return row?.terms_version ? { version: row.terms_version, acceptedAt: row.terms_accepted_at } : null;
+  }
+  const u = readTable('users').find((x) => x.id === userId);
+  return u?.terms_version ? { version: u.terms_version, acceptedAt: u.terms_accepted_at } : null;
+}
+
+export async function acceptTerms(userId, version) {
+  const now = new Date().toISOString();
+  if (usePostgres) {
+    await query('UPDATE users SET terms_version = $1, terms_accepted_at = $2, updated_at = $2 WHERE id = $3', [version, now, userId]);
+  } else {
+    const users = readTable('users');
+    const u = users.find((x) => x.id === userId);
+    if (u) {
+      u.terms_version = version;
+      u.terms_accepted_at = now;
+      u.updated_at = now;
+      writeTable('users', users);
+    }
+  }
+  return { version, acceptedAt: now };
+}
+
+/**
  * Update user role (e.g., promote to 'admin' or demote to 'user')
  */
 export async function updateUserRole(walletAddress, newRole) {

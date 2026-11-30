@@ -12,6 +12,8 @@ import {
   recordLogin,
   isValidStellarAddress,
   normalizeWallet,
+  getTermsAcceptance,
+  acceptTerms,
 } from '../services/userService.js';
 import { createSession, revokeSession } from '../services/sessionService.js';
 import { getUserBalance } from '../services/creditStore.js';
@@ -580,3 +582,34 @@ export async function walletLoginHandler(req, res) {
   }
 }
 
+
+
+/**
+ * Terms & Conditions. Bump TERMS_VERSION whenever the terms change in a way users
+ * must re-accept; it must match TERMS_VERSION in client/lib/terms.ts.
+ */
+export const TERMS_VERSION = '2026-11-30';
+
+/** GET /api/auth/terms -> { currentVersion, accepted: { version, acceptedAt } | null, upToDate } */
+export async function getTermsHandler(req, res) {
+  try {
+    const accepted = await getTermsAcceptance(req.user.id);
+    res.json({ success: true, currentVersion: TERMS_VERSION, accepted, upToDate: accepted?.version === TERMS_VERSION });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+}
+
+/** POST /api/auth/terms/accept  { version } */
+export async function acceptTermsHandler(req, res) {
+  try {
+    const { version } = req.body || {};
+    if (version !== TERMS_VERSION) {
+      return res.status(409).json({ success: false, error: 'The terms have been updated. Please review the latest version.', currentVersion: TERMS_VERSION });
+    }
+    const accepted = await acceptTerms(req.user.id, TERMS_VERSION);
+    res.json({ success: true, currentVersion: TERMS_VERSION, accepted, upToDate: true });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+}

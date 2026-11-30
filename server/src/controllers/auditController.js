@@ -8,6 +8,7 @@ import creditStore, {
   getUserHistory,
   consumeCreditForContract,
   creditEvents,
+  recordPurchaseAttempt,
 } from '../services/creditStore.js';
 
 export async function auditContract(req, res, next) {
@@ -400,6 +401,7 @@ export function getUserCreditHistoryHandler(req, res) {
       purchases: history.purchases,
       consumptions: history.consumptions,
       adjustments: history.adjustments,
+      failedPurchases: history.failedPurchases,
     });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
@@ -414,6 +416,24 @@ export function getUserCreditHistoryHandler(req, res) {
  * wallet's credits change: purchase, audit, or an admin grant/deduction.
  * Exposes exactly what GET /credits/balance/:address already returns.
  */
+/**
+ * Client-reported purchase failure (before the tx reached the server: build or
+ * signing stage). Authenticated, and always recorded against the caller's own
+ * wallet, so nobody can add entries to someone else's history.
+ * POST /api/credits/purchase-attempt
+ */
+export function purchaseAttemptHandler(req, res) {
+  try {
+    const address = req.user?.address;
+    if (!address) return res.status(400).json({ success: false, error: 'A wallet session is required.' });
+    const { packageId, status, stage, error } = req.body || {};
+    const entry = recordPurchaseAttempt({ userAddress: address, packageId, status, stage, error });
+    res.status(201).json({ success: true, entry });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+}
+
 export function creditStreamHandler(req, res) {
   const address = (req.params.address || '').trim();
   if (!/^G[A-Z2-7]{55}$/.test(address)) {
@@ -489,6 +509,16 @@ export async function submitPackagePurchaseTxHandler(req, res) {
     res.status(200).json(receipt);
   } catch (err) {
     console.error(`[-] [AuditController] Failed to submit package purchase tx: ${err.message}`);
+    // Keep a record so the user sees the failed purchase in their history and can report it.
+    try {
+      recordPurchaseAttempt({
+        userAddress: req.body?.userAddress,
+        packageId: req.body?.packageId,
+        status: 'FAILED',
+        stage: 'SUBMIT',
+        error: err.message,
+      });
+    } catch (_) {}
     res.status(500).json({ success: false, error: err.message });
   }
 }

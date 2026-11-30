@@ -54,6 +54,33 @@ const WalletContext = createContext<WalletContextType | undefined>(undefined);
 
 /** Pages where a successful wallet connect should continue on to the dashboard. */
 const ENTRY_PATHS = new Set(['/', '/login', '/signup', '/forgot-password']);
+const SESSION_IDLE_TIMEOUT_MS = 30 * 60 * 1000;
+const SESSION_ACTIVITY_KEY = 'solace_session_last_activity';
+
+function recordSessionActivity() {
+  try {
+    if (typeof window !== 'undefined') {
+      localStorage.setItem(SESSION_ACTIVITY_KEY, String(Date.now()));
+    }
+  } catch (_) {}
+}
+
+function startSessionActivity() {
+  try {
+    if (typeof window !== 'undefined') {
+      localStorage.removeItem('solace_wallet_disconnected');
+    }
+  } catch (_) {}
+  recordSessionActivity();
+}
+
+function getSessionActivity() {
+  try {
+    return typeof window === 'undefined' ? 0 : Number(localStorage.getItem(SESSION_ACTIVITY_KEY));
+  } catch (_) {
+    return 0;
+  }
+}
 
 export function WalletProvider({
   children,
@@ -319,6 +346,7 @@ export function WalletProvider({
       setWalletKeyState(key);
       syncWalletToStorageAndCookies(key);
       setUser(authUser);
+      startSessionActivity();
       setNetworkMismatch(false);
       setShowNetworkModal(false);
 
@@ -390,6 +418,7 @@ export function WalletProvider({
       setWalletKeyState(key);
       syncWalletToStorageAndCookies(key);
       setUser(authUser);
+      startSessionActivity();
       setNetworkMismatch(false);
       setShowNetworkModal(false);
 
@@ -442,6 +471,7 @@ export function WalletProvider({
     try {
       const res = await apiLoginEmail(email, pass);
       setUser(res.user);
+      startSessionActivity();
       if (res.user.address) {
         setWalletKeyState(res.user.address);
         syncWalletToStorageAndCookies(res.user.address);
@@ -457,6 +487,7 @@ export function WalletProvider({
     try {
       const res = await apiRegisterEmail(name, email, pass);
       setUser(res.user);
+      startSessionActivity();
       return res.user;
     } finally {
       setConnecting(false);
@@ -475,7 +506,7 @@ export function WalletProvider({
     }
   };
 
-  const disconnect = () => {
+  const disconnect = useCallback(() => {
     setWalletKeyState('');
     setUser(null);
     setNetworkMismatch(false);
@@ -486,6 +517,7 @@ export function WalletProvider({
         localStorage.removeItem('solace_connected_wallet');
         sessionStorage.removeItem('solace_auth_token');
         sessionStorage.removeItem('solace_user_role');
+        localStorage.removeItem(SESSION_ACTIVITY_KEY);
         localStorage.setItem('solace_wallet_disconnected', 'true');
         document.cookie = 'solace_connected_wallet=; path=/; max-age=0; SameSite=Lax';
         document.cookie = 'solace_connected_wallet=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT; SameSite=Lax';
@@ -494,7 +526,58 @@ export function WalletProvider({
       window.dispatchEvent(new CustomEvent('solace-wallet-updated', { detail: { walletKey: '', user: null } }));
       window.location.href = '/';
     }
-  };
+  }, []);
+
+  useEffect(() => {
+    if (!user || typeof window === 'undefined') return;
+
+    let lastActivityAt = getSessionActivity();
+    if (!Number.isFinite(lastActivityAt) || lastActivityAt <= 0) {
+      lastActivityAt = Date.now();
+      recordSessionActivity();
+    }
+    let lastPersistedActivityAt = lastActivityAt;
+
+    const recordActivity = () => {
+      lastActivityAt = Date.now();
+      if (lastActivityAt - lastPersistedActivityAt >= 5_000) {
+        lastPersistedActivityAt = lastActivityAt;
+        recordSessionActivity();
+      }
+    };
+    const checkIdleSession = () => {
+      const sharedActivityAt = getSessionActivity();
+      if (Number.isFinite(sharedActivityAt) && sharedActivityAt > lastActivityAt) {
+        lastActivityAt = sharedActivityAt;
+      }
+      if (Date.now() - lastActivityAt >= SESSION_IDLE_TIMEOUT_MS) {
+        disconnect();
+      }
+    };
+    const onStorage = (event: StorageEvent) => {
+      if (event.key === SESSION_ACTIVITY_KEY && event.newValue) {
+        const sharedActivityAt = Number(event.newValue);
+        if (Number.isFinite(sharedActivityAt) && sharedActivityAt > lastActivityAt) {
+          lastActivityAt = sharedActivityAt;
+        }
+      } else if (event.key === 'solace_wallet_disconnected' && event.newValue === 'true') {
+        disconnect();
+      }
+    };
+
+    const activityEvents: Array<keyof WindowEventMap> = ['pointerdown', 'pointermove', 'keydown', 'scroll', 'touchstart'];
+    activityEvents.forEach((event) => window.addEventListener(event, recordActivity, { passive: true }));
+    window.addEventListener('storage', onStorage);
+    window.addEventListener('focus', checkIdleSession);
+    const intervalId = window.setInterval(checkIdleSession, 15_000);
+
+    return () => {
+      activityEvents.forEach((event) => window.removeEventListener(event, recordActivity));
+      window.removeEventListener('storage', onStorage);
+      window.removeEventListener('focus', checkIdleSession);
+      window.clearInterval(intervalId);
+    };
+  }, [user, disconnect]);
 
   const handleRecheckAndConnect = async (): Promise<boolean> => {
     try {
