@@ -171,8 +171,13 @@ export async function updateUserRoleHandler(req, res) {
       });
     }
 
-    if (!['user', 'admin'].includes(role)) {
-      return res.status(400).json({ success: false, error: 'Invalid role. Must be user or admin.' });
+    // Roles can only be removed from the console, never granted: admin access is
+    // limited to super admins provisioned on the server.
+    if (role !== 'user') {
+      return res.status(400).json({ success: false, error: 'Roles cannot be granted from the console. Only removing a role (set to user) is allowed.' });
+    }
+    if (address === req.user.address) {
+      return res.status(400).json({ success: false, error: 'You cannot change your own role.' });
     }
 
     const updated = await updateUserRole(address, role);

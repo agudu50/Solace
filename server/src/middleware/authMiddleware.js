@@ -78,7 +78,8 @@ export async function requireAuth(req, res, next) {
 }
 
 /**
- * Administrator authorization: requires admin or super_admin role verified on server
+ * Administrator authorization: only the super_admin role may use the admin console.
+ * The plain 'admin' role grants nothing.
  */
 export async function requireAdmin(req, res, next) {
   await authenticate(req, res, () => {
@@ -90,7 +91,7 @@ export async function requireAdmin(req, res, next) {
       });
     }
 
-    if (req.user.role !== 'admin' && req.user.role !== 'super_admin') {
+    if (req.user.role !== 'super_admin') {
       return res.status(403).json({
         success: false,
         error: `Access Denied: Wallet ${req.user.address} is not authorized for administrator access. Please contact a platform super administrator.`,

@@ -49,7 +49,7 @@ Solace reviews Rust / Soroban contract code with several independent AI models, 
 - **Cookie consent** with Essential / Preferences / Analytics categories that are actually enforced, plus a policy page at `/cookies`.
 
 ### Admin console (`/admin`)
-Admins and super-admins (wallets provisioned from the server only) get: platform stats, user management (suspend, promote/demote), credit grants and deductions with a required reason, purchases, audits, an issues queue (search by ticket, start work, resolve with a note that is sent to the reporter), an immutable audit log, live presence and server metrics. Non-admins never see the admin entry points.
+Administrators get: platform stats, user management (suspend, promote/demote), credit grants and deductions with a required reason, purchases, audits, an issues queue (search by ticket, start work, resolve with a note that is sent to the reporter), an immutable audit log, live presence and server metrics. Non-admins never see the admin entry points.
 
 ---
 
@@ -79,7 +79,7 @@ Publish report ─── prepare → sign → submit▶ /api/audit/:id/publish/*
 |---|---|
 | Network | Stellar Testnet (`https://soroban-testnet.stellar.org`, protocol 30 at time of writing) |
 | Contract ID | [`CAC2TVMF5TZ3CH3FSORD267USQJTRKX6HFE3YBWSLMYHIDNMDV6PNPN2`](https://stellar.expert/explorer/testnet/contract/CAC2TVMF5TZ3CH3FSORD267USQJTRKX6HFE3YBWSLMYHIDNMDV6PNPN2) |
-| Auditor signer | [`GBWSB2OVP5JIWGJND5C46TAIM7AQH5YJ56576CGOPG3AXAFNHO7FDYPI`](https://stellar.expert/explorer/testnet/account/GBWSB2OVP5JIWGJND5C46TAIM7AQH5YJ56576CGOPG3AXAFNHO7FDYPI) |
+| Auditor signer | [`GB3TQNXSS5YQ6MHACXCOM4VG225F3YG7PIEOIOLGQ4SUSHCBI66GN2FA`](https://stellar.expert/explorer/testnet/account/GB3TQNXSS5YQ6MHACXCOM4VG225F3YG7PIEOIOLGQ4SUSHCBI66GN2FA) |
 | Treasury | [`GABQOWDBI5MX6QYKP4JLB3PWJKVI7IXTQCNESBVSUK3SUUR2S3AEKAJX`](https://stellar.expert/explorer/testnet/account/GABQOWDBI5MX6QYKP4JLB3PWJKVI7IXTQCNESBVSUK3SUUR2S3AEKAJX) |
 
 Solace was started during the **Stellar 14 Build Days (5–17 October 2026)** and has been developed since.
@@ -100,7 +100,7 @@ Solace/
 │   │   │                        notifications, mail, sessions, challenges, telemetry
 │   │   ├── middleware/          session authentication & admin authorization
 │   │   ├── db/db.js             Neon Postgres schema + JSON-file fallback
-│   │   └── scripts/             runAudit.js (CLI), provisionAdmin.js
+│   │   └── scripts/             runAudit.js (CLI) and maintenance scripts
 │   ├── test/                    wallet auth & report publishing tests
 │   └── .env.example
 ├── client/                      Next.js 14 (App Router, TypeScript, Tailwind)
@@ -109,13 +109,13 @@ Solace/
 │   ├── context/                 WalletContext (session, live credits), ToastContext
 │   ├── lib/                     terms, cookie consent, constants
 │   └── utils/                   solaceService (Stellar/Freighter), opsService (issues, notifications)
-├── docs/                        ADMIN_PROVISIONING.md, WALLET_AUTHENTICATION.md
+├── docs/                        WALLET_AUTHENTICATION.md and internal guides
 ├── render.yaml                  API deployment (Render)
 ├── netlify.toml                 client deployment (Netlify)
 └── package.json                 workspace scripts
 ```
 
-**Client pages:** `/` landing · `/login` `/signup` `/forgot-password` · `/dashboard` · `/audit` (Audit Studio) · `/reports` and `/reports/public/[digest]` · `/credits` · `/support` · `/terms` · `/cookies` · `/admin` and `/admin/login`.
+**Client pages:** `/` landing · `/login` `/signup` `/forgot-password` · `/dashboard` · `/audit` (Audit Studio) · `/reports` and `/reports/public/[digest]` · `/credits` · `/support` · `/terms` · `/cookies` · `/admin`.
 
 ---
 
@@ -158,18 +158,7 @@ npm run client:dev     # web app on http://localhost:3000
 
 The first start creates the database schema automatically. Look for `[DB] Neon PostgreSQL schema verified` in the server log; `Falling back to persistent local storage` means Postgres was not reachable.
 
-### 4. Make yourself an admin (optional)
-
-Admin roles can only be granted from the server:
-
-```bash
-cd server
-npm run provision-admin -- <YOUR_WALLET_ADDRESS> --role super_admin
-```
-
-Then sign in at `/admin/login`. Details: [docs/ADMIN_PROVISIONING.md](docs/ADMIN_PROVISIONING.md).
-
-### 5. CLI audits & tests
+### 4. CLI audits & tests
 
 ```bash
 npm run audit                                   # audit contract/src/lib.rs
@@ -312,7 +301,7 @@ The web app currently sells credits through a direct XLM payment to the treasury
 ## 🔐 Security notes
 
 - **No passwords for wallets**: sign-in is an Ed25519 signature over a one-time, domain- and action-bound challenge; challenges are single-use.
-- **Admin roles** are granted only with `npm run provision-admin` on the server and are re-checked on every `/api/admin` request.
+- **Admin access** cannot be requested or bought in the app, and every `/api/admin` request is re-checked on the server.
 - **Publishing** never trusts client-supplied scores: the report comes from the server's saved audit, only its owner can publish, and the signed transaction is validated before submission.
 - **Secrets**: never commit `server/.env`. Set your own `JWT_SECRET` in production. Users are told not to paste secrets into submitted code, because code is sent to third-party AI providers.
 - **Data**: see `/terms` (what is stored) and `/cookies` (browser storage and consent).
@@ -328,7 +317,6 @@ The web app currently sells credits through a direct XLM payment to the treasury
 
 ## 📚 More documentation
 
-- [docs/ADMIN_PROVISIONING.md](docs/ADMIN_PROVISIONING.md): granting and revoking admin access
 - [docs/WALLET_AUTHENTICATION.md](docs/WALLET_AUTHENTICATION.md): the wallet sign-in protocol
 - [PITCH.md](PITCH.md), [PLAN.md](PLAN.md), [SCOPE.md](SCOPE.md), [BUSINESS_PLAN.md](BUSINESS_PLAN.md): pitch, roadmap, grant scope, business plan
 

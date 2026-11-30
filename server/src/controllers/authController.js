@@ -109,7 +109,8 @@ export async function verifyChallengeHandler(req, res) {
 
     // If attempting administrator login:
     if (verification.action === 'solace-admin-login') {
-      if (!user || (user.role !== 'admin' && user.role !== 'super_admin')) {
+      // Only super admins may sign in to the admin console.
+      if (!user || user.role !== 'super_admin') {
         return res.status(403).json({
           success: false,
           error: `Access Denied: Wallet ${normalized} is not authorized for administrator access. Please contact a platform super administrator.`,
@@ -417,7 +418,7 @@ export async function getMeHandler(req, res) {
         totalPurchased: userCredits.totalPurchased,
         totalConsumed: userCredits.totalConsumed,
         permissions: {
-          isAdmin: user.role === 'admin' || user.role === 'super_admin',
+          isAdmin: user.role === 'super_admin',
           isSuperAdmin: user.role === 'super_admin',
           canAudit: user.status === 'active' && userCredits.availableCredits > 0,
         },
@@ -456,8 +457,16 @@ export async function logoutHandler(req, res) {
 export async function evaluatorSignHandler(req, res) {
   try {
     const { challengeId, address } = req.body || {};
-    const DEMO_SIGNER = 'GBWSB2OVP5JIWGJND5C46TAIM7AQH5YJ56576CGOPG3AXAFNHO7FDYPI';
-    const AUDITOR_SECRET = process.env.AUDITOR_SECRET || 'SCJ7JERLLMAFWBKT75BDUBI7W2XKV32Q654NXRFBM7EPCHJO2QCAVILY';
+    // Development-only helper that signs a challenge with the server's auditor key.
+    // Disabled unless ENABLE_DEV_SIGNER=true outside production: when enabled, anyone who can
+    // reach the API can sign in as the auditor wallet.
+    if (process.env.ENABLE_DEV_SIGNER !== 'true' || process.env.NODE_ENV === 'production') {
+      return res.status(404).json({ success: false, error: 'Not found.' });
+    }
+    const AUDITOR_SECRET = process.env.AUDITOR_SECRET_KEY;
+    if (!AUDITOR_SECRET) return res.status(503).json({ success: false, error: 'Dev signer is not configured.' });
+    const { Keypair: DevKeypair } = await import('@stellar/stellar-sdk');
+    const DEMO_SIGNER = DevKeypair.fromSecret(AUDITOR_SECRET).publicKey();
 
     if (address !== DEMO_SIGNER) {
       return res.status(403).json({
@@ -509,6 +518,15 @@ export async function evaluatorSignHandler(req, res) {
  * Called after user successfully unlocks Freighter with password and approves access
  */
 export async function walletLoginHandler(req, res) {
+  // Disabled: this endpoint created a session for any address without a signature,
+  // which let anyone sign in as any wallet (including super admins). Wallet sign-in
+  // must go through /api/auth/challenge + /api/auth/verify.
+  return res.status(410).json({
+    success: false,
+    error: 'This sign-in method has been removed. Connect your wallet and sign the challenge instead.',
+    code: 'SIGNATURE_REQUIRED',
+  });
+  // eslint-disable-next-line no-unreachable
   try {
     const { address } = req.body || {};
     if (!address) {

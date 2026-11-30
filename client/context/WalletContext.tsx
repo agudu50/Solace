@@ -10,7 +10,6 @@ import {
   checkFreighterInstalled,
   WatchWalletChanges,
   authenticateWalletSession,
-  loginWalletSession,
   fetchCurrentUserSession,
   logoutUserSession,
   registerWithEmail as apiRegisterEmail,
@@ -106,7 +105,8 @@ export function WalletProvider({
   const [user, setUser] = useState<AuthUser | null>(null);
   const [sessionLoading, setSessionLoading] = useState<boolean>(true);
 
-  const isAdmin = Boolean(user && (user.role === 'admin' || user.role === 'super_admin'));
+  // Only super admins may use the admin console; the plain 'admin' role grants nothing.
+  const isAdmin = Boolean(user && user.role === 'super_admin');
   const toast = useToast();
 
   // Live credit balance: the server pushes every change (admin grant, purchase,

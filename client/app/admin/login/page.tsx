@@ -11,11 +11,8 @@ import {
   Loader2,
   AlertOctagon,
   ChevronLeft,
-  ChevronDown,
   KeyRound,
   CheckCircle2,
-  Terminal,
-  Cpu,
   Copy,
   Check,
   ShieldCheck,
@@ -23,10 +20,7 @@ import {
   ScrollText,
 } from 'lucide-react';
 import { useWallet } from '../../../context/WalletContext';
-import { authenticateWalletSession } from '../../../utils/solaceService';
 
-const DEV_ADMIN_ADDRESS = 'GBWSB2OVP5JIWGJND5C46TAIM7AQH5YJ56576CGOPG3AXAFNHO7FDYPI';
-const SHOW_DEV_SIGNER = process.env.NODE_ENV !== 'production';
 const STELLAR_ADDRESS_RE = /G[A-Z2-7]{55}/;
 
 type AuthErrorKind = 'unauthorized' | 'no-freighter' | 'cancelled' | 'network' | 'generic';
@@ -71,18 +65,6 @@ function CopyButton({ value, label = 'Copy' }: { value: string; label?: string }
   );
 }
 
-function CommandLine({ command }: { command: string }) {
-  return (
-    <div className="flex items-center gap-2 p-2 pl-3 rounded-xl bg-slate-100 dark:bg-[#0e0e0e] border border-slate-200 dark:border-slate-800/80">
-      <span className="text-slate-400 dark:text-slate-600 font-mono text-[11px] select-none">$</span>
-      <code className="flex-1 min-w-0 text-[11px] font-mono text-emerald-700 dark:text-emerald-400 break-all text-left">
-        {command}
-      </code>
-      <CopyButton value={command} />
-    </div>
-  );
-}
-
 function classifyError(err: any, fallbackWallet: string): AuthError {
   const msg: string = err?.message || 'Authentication failed.';
   const lower = msg.toLowerCase();
@@ -92,7 +74,7 @@ function classifyError(err: any, fallbackWallet: string): AuthError {
     return {
       kind: 'unauthorized',
       title: 'Wallet not authorized',
-      message: 'Your signature was valid, but this wallet has not been provisioned as an administrator.',
+      message: 'This wallet does not have administrator access.',
       wallet,
     };
   }
@@ -122,7 +104,7 @@ function classifyError(err: any, fallbackWallet: string): AuthError {
 
 export default function AdminLoginPage() {
   const router = useRouter();
-  const { walletKey, isAdmin, freighterReady, authenticate, setWalletKeyDirectly } = useWallet();
+  const { walletKey, isAdmin, freighterReady, authenticate } = useWallet();
 
   const [loading, setLoading] = useState(false);
   const [step, setStep] = useState(-1);
@@ -153,13 +135,13 @@ export default function AdminLoginPage() {
       timers.forEach(clearTimeout);
       setStep(3);
 
-      if (authUser.role === 'admin' || authUser.role === 'super_admin') {
+      if (authUser.role === 'super_admin') {
         grantAccess();
       } else {
         setError({
           kind: 'unauthorized',
           title: 'Wallet not authorized',
-          message: 'Your signature was valid, but this wallet does not hold an administrator role.',
+          message: 'This wallet does not have administrator access.',
           wallet: authUser.address || walletKey || undefined,
         });
         setStep(-1);
@@ -173,32 +155,6 @@ export default function AdminLoginPage() {
     }
   };
 
-  const handleDevSigner = async () => {
-    setError(null);
-    setSuccess(false);
-    setLoading(true);
-    setStep(1);
-    try {
-      const authRes = await authenticateWalletSession(DEV_ADMIN_ADDRESS, 'solace-admin-login');
-      setStep(3);
-      if (authRes.user.role === 'admin' || authRes.user.role === 'super_admin') {
-        setWalletKeyDirectly(DEV_ADMIN_ADDRESS);
-        grantAccess();
-      } else {
-        setError({
-          kind: 'generic',
-          title: 'Authentication failed',
-          message: 'The development signer is not assigned an administrative role.',
-        });
-        setStep(-1);
-      }
-    } catch (err: any) {
-      setError(classifyError(err, DEV_ADMIN_ADDRESS));
-      setStep(-1);
-    } finally {
-      setLoading(false);
-    }
-  };
 
   const freighterStatus =
     freighterReady === null
@@ -264,7 +220,7 @@ export default function AdminLoginPage() {
             <p className="text-[13px] text-slate-500 dark:text-slate-400 leading-relaxed mb-5">
               {success
                 ? 'Opening the platform console…'
-                : 'Sign a one-time challenge with your provisioned Stellar wallet. No passwords, and your keys never leave Freighter.'}
+                : 'Sign a one-time challenge with your administrator wallet. No passwords, and your keys never leave Freighter.'}
             </p>
 
             {/* Environment status */}
@@ -325,10 +281,6 @@ export default function AdminLoginPage() {
                       </code>
                       <CopyButton value={error.wallet} />
                     </div>
-                    <p className="text-[11px] text-red-700/80 dark:text-red-200/70">
-                      A server operator can grant access from the <code className="font-mono">server</code> folder:
-                    </p>
-                    <CommandLine command={`npm run provision-admin -- ${error.wallet}`} />
                   </div>
                 )}
 
@@ -415,49 +367,8 @@ export default function AdminLoginPage() {
               )}
             </button>
 
-            {/* Development signer (hidden in production builds) */}
-            {SHOW_DEV_SIGNER && (
-              <div className="mt-4 pt-4 border-t border-dashed border-slate-200 dark:border-slate-800">
-                <button
-                  type="button"
-                  onClick={handleDevSigner}
-                  disabled={loading || success}
-                  className="w-full py-2.5 px-4 rounded-full bg-slate-100 hover:bg-slate-200 dark:bg-slate-900/90 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-800 text-xs font-medium transition flex items-center justify-center gap-2 disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer"
-                >
-                  <Cpu className="w-3.5 h-3.5 text-accent" />
-                  <span>Use development super-admin signer</span>
-                </button>
-                <p className="mt-1.5 text-[10px] text-slate-500 font-mono" title={DEV_ADMIN_ADDRESS}>
-                  {shorten(DEV_ADMIN_ADDRESS)} · dev builds only
-                </p>
-              </div>
-            )}
           </div>
 
-          {/* Provisioning help */}
-          <details className="group border-t border-slate-200 dark:border-slate-800/80 bg-slate-50/70 dark:bg-black/20">
-            <summary className="flex items-center justify-between gap-2 px-6 sm:px-8 py-3.5 cursor-pointer list-none text-xs font-semibold text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition [&::-webkit-details-marker]:hidden">
-              <span className="inline-flex items-center gap-1.5">
-                <Terminal className="w-3.5 h-3.5" />
-                How do I add an administrator?
-              </span>
-              <ChevronDown className="w-4 h-4 transition-transform group-open:rotate-180" />
-            </summary>
-            <div className="px-6 sm:px-8 pb-5 space-y-3 text-left">
-              <p className="text-[12px] text-slate-500 dark:text-slate-400 leading-relaxed">
-                Admin roles can only be granted from the server environment. Run one of these from the{' '}
-                <code className="font-mono text-slate-700 dark:text-slate-300">server</code> folder:
-              </p>
-              <div className="space-y-1.5">
-                <p className="text-[10px] uppercase tracking-wider font-bold text-slate-400">Admin</p>
-                <CommandLine command="npm run provision-admin -- <STELLAR_WALLET>" />
-              </div>
-              <div className="space-y-1.5">
-                <p className="text-[10px] uppercase tracking-wider font-bold text-slate-400">Super-admin</p>
-                <CommandLine command="npm run provision-admin -- <STELLAR_WALLET> --role super_admin" />
-              </div>
-            </div>
-          </details>
         </div>
       </main>
 

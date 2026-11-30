@@ -23,7 +23,7 @@ import {
   KeyRound,
   RefreshCw,
 } from 'lucide-react';
-import { connectWallet, detectWalletNetwork, checkFreighterInstalled, loginWalletSession } from '../../utils/solaceService';
+import { connectWallet, detectWalletNetwork, checkFreighterInstalled } from '../../utils/solaceService';
 import { useWallet } from '../../context/WalletContext';
 
 interface WalletGateProps {
@@ -36,7 +36,7 @@ type AuthStatus = 'idle' | 'requesting' | 'verifying' | 'authenticated';
 
 export default function WalletGate({ children, pageTitle, description }: WalletGateProps) {
   const router = useRouter();
-  const { walletKey, user, network, connecting, freighterReady, connect, authenticate, setWalletKeyDirectly } = useWallet();
+  const { walletKey, user, network, connecting, freighterReady, connect, authenticate } = useWallet();
   const [checking, setChecking] = useState<boolean>(!walletKey && !user);
   const [errorMsg, setErrorMsg] = useState<string>('');
 
@@ -60,15 +60,6 @@ export default function WalletGate({ children, pageTitle, description }: WalletG
     }
   };
 
-  const handleUseDemoKey = async () => {
-    setErrorMsg('');
-    const demoSigner = 'GBWSB2OVP5JIWGJND5C46TAIM7AQH5YJ56576CGOPG3AXAFNHO7FDYPI';
-    try {
-      await loginWalletSession(demoSigner);
-    } catch (_) {}
-    setWalletKeyDirectly(demoSigner);
-    router.push('/dashboard');
-  };
 
   if (checking) {
     return (
@@ -213,16 +204,8 @@ export default function WalletGate({ children, pageTitle, description }: WalletG
             </Link>
           </div>
 
-          {/* Alternative Demo Signer for Quick Testing */}
-          <div className="pt-2 flex flex-col items-center gap-2">
-            <button
-              type="button"
-              onClick={handleUseDemoKey}
-              className="text-[11px] font-medium text-slate-500 hover:text-accent dark:hover:text-accent transition underline underline-offset-4 cursor-pointer"
-            >
-              Or evaluate with Testnet Auditor Signer
-            </button>
 
+          <div className="pt-2 flex flex-col items-center gap-2">
             <Link
               href="/"
               className="inline-flex items-center gap-1.5 text-xs text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 font-semibold transition mt-1"

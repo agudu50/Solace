@@ -4,12 +4,15 @@
  * Secure Administrator Provisioning Script
  * 
  * Usage:
- *   node src/scripts/provisionAdmin.js <wallet-address> [--role admin|super_admin]
+ *   node src/scripts/provisionAdmin.js <wallet-address>            (grants super_admin)
+ *   node src/scripts/provisionAdmin.js <wallet-address> --role user (revokes access)
+ *
+ * Only super_admin can use the admin console; the old 'admin' role grants nothing.
  *   npm run provision-admin -- <wallet-address>
  * 
  * Examples:
- *   node src/scripts/provisionAdmin.js GBWSB2OVP5JIWGJND5C46TAIM7AQH5YJ56576CGOPG3AXAFNHO7FDYPI
- *   node src/scripts/provisionAdmin.js GBWSB2OVP5JIWGJND5C46TAIM7AQH5YJ56576CGOPG3AXAFNHO7FDYPI --role super_admin
+ *   node src/scripts/provisionAdmin.js <WALLET_ADDRESS>
+ *   node src/scripts/provisionAdmin.js <WALLET_ADDRESS> --role user   # revoke
  */
 
 import dotenv from 'dotenv';
@@ -27,7 +30,7 @@ import { logAdminAction } from '../services/auditLogService.js';
 async function main() {
   const args = process.argv.slice(2);
   let walletAddress = null;
-  let targetRole = 'admin';
+  let targetRole = 'super_admin';
 
   for (let i = 0; i < args.length; i++) {
     if (args[i] === '--role' && args[i + 1]) {
@@ -47,9 +50,9 @@ async function main() {
   if (!walletAddress) {
     console.error(' [ERROR] Wallet address is required.');
     console.log('\nUsage:');
-    console.log('  node src/scripts/provisionAdmin.js <STELLAR_WALLET_ADDRESS> [--role admin|super_admin]');
+    console.log('  node src/scripts/provisionAdmin.js <STELLAR_WALLET_ADDRESS> [--role super_admin|user]');
     console.log('\nExample:');
-    console.log('  node src/scripts/provisionAdmin.js GBWSB2OVP5JIWGJND5C46TAIM7AQH5YJ56576CGOPG3AXAFNHO7FDYPI');
+    console.log('  node src/scripts/provisionAdmin.js <WALLET_ADDRESS>');
     process.exit(1);
   }
 
@@ -60,8 +63,8 @@ async function main() {
     process.exit(1);
   }
 
-  if (!['admin', 'super_admin'].includes(targetRole)) {
-    console.error(` [ERROR] Invalid role: "${targetRole}". Must be "admin" or "super_admin".`);
+  if (!['super_admin', 'user'].includes(targetRole)) {
+    console.error(` [ERROR] Invalid role: "${targetRole}". Must be "super_admin" (grant) or "user" (revoke). The "admin" role no longer grants access.`);
     process.exit(1);
   }
 

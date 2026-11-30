@@ -267,7 +267,7 @@ export default function AdminConsolePage() {
     setRefreshing(true);
     try {
       const sessionUser = await fetchCurrentUserSession();
-      if (!sessionUser || (sessionUser.role !== 'admin' && sessionUser.role !== 'super_admin')) {
+      if (!sessionUser || sessionUser.role !== 'super_admin') {
         setAuthorized(false);
         return;
       }
@@ -1133,18 +1133,15 @@ function UsersTab({
                             {u.status === 'active' ? 'Suspend' : 'Activate'}
                           </button>
                         )}
-                        {isSuper && u.wallet_address && !self && u.role !== 'super_admin' && (
+                        {/* Roles can't be granted from the console; a leftover 'admin' role (which no
+                            longer grants access) can be removed. */}
+                        {isSuper && u.wallet_address && !self && u.role === 'admin' && (
                           <button
                             type="button"
-                            onClick={() =>
-                              run(
-                                () => updateUserRoleAdmin(u.wallet_address, u.role === 'admin' ? 'user' : 'admin', 'Admin console'),
-                                u.role === 'admin' ? 'Admin rights removed' : 'Promoted to admin',
-                              )
-                            }
+                            onClick={() => run(() => updateUserRoleAdmin(u.wallet_address, 'user', 'Admin console'), 'Admin role removed')}
                             className={`${btn.secondary} h-7 px-2.5 text-[11px]`}
                           >
-                            {u.role === 'admin' ? 'Remove admin' : 'Make admin'}
+                            Remove admin role
                           </button>
                         )}
                       </div>
