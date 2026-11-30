@@ -36,14 +36,17 @@ export default function RootLayout({
   // prefetch, a server round-trip per click). The wallet session is restored
   // client-side by WalletProvider, which never used these initial values.
 
+  // No className on <html>: the theme script below owns its `dark` class. If React ever
+  // re-renders the root (e.g. after a hydration mismatch) it would otherwise reset the class
+  // attribute and drop dark mode. Font variables live on <body> instead.
   return (
-    <html lang="en" suppressHydrationWarning className={`${sans.variable} ${mono.variable}`}>
+    <html lang="en" suppressHydrationWarning>
       <head>
         <script
           dangerouslySetInnerHTML={{
             __html: `
               try {
-                const theme = localStorage.getItem('solace-theme');
+                const theme = localStorage.getItem('solace-theme') || sessionStorage.getItem('solace-theme');
                 if (theme === 'dark' || (!theme && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
                   document.documentElement.classList.add('dark');
                 } else {
@@ -69,7 +72,7 @@ export default function RootLayout({
           }}
         />
       </head>
-      <body className="font-sans bg-[#f7f7f6] dark:bg-[#0e0e0e] text-slate-800 dark:text-slate-100 min-h-screen antialiased flex flex-col justify-between selection:bg-accent selection:text-white transition-colors duration-200 overflow-x-hidden w-full max-w-full">
+      <body className={`${sans.variable} ${mono.variable} font-sans bg-[#f7f7f6] dark:bg-[#0e0e0e] text-slate-800 dark:text-slate-100 min-h-screen antialiased flex flex-col justify-between selection:bg-accent selection:text-white transition-colors duration-200 overflow-x-hidden w-full max-w-full`}>
         <ToastProvider>
           <WalletProvider>
             <NavProgress />

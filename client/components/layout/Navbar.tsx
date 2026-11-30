@@ -112,7 +112,14 @@ export default function Navbar() {
 
   useEffect(() => {
     setMounted(true);
-    const isDark = document.documentElement.classList.contains('dark');
+    // Decide from the saved choice (or the system setting), not from the current class:
+    // re-apply it so the theme can't be lost if the page was re-rendered after load.
+    let saved: string | null = null;
+    try {
+      saved = localStorage.getItem('solace-theme') || sessionStorage.getItem('solace-theme');
+    } catch (_) {}
+    const isDark = saved ? saved === 'dark' : window.matchMedia('(prefers-color-scheme: dark)').matches;
+    document.documentElement.classList.toggle('dark', isDark);
     setTheme(isDark ? 'dark' : 'light');
 
     const handleOpenInvariants = () => setShowInvariantsModal(true);
@@ -128,13 +135,12 @@ export default function Navbar() {
   const toggleTheme = () => {
     const next = theme === 'dark' ? 'light' : 'dark';
     setTheme(next);
-    if (next === 'dark') {
-      document.documentElement.classList.add('dark');
-      if (hasConsent('preferences')) localStorage.setItem('solace-theme', 'dark');
-    } else {
-      document.documentElement.classList.remove('dark');
-      if (hasConsent('preferences')) localStorage.setItem('solace-theme', 'light');
-    }
+    document.documentElement.classList.toggle('dark', next === 'dark');
+    // Remember the choice: across visits with Preferences consent, otherwise for this browser session.
+    try {
+      if (hasConsent('preferences')) localStorage.setItem('solace-theme', next);
+      else sessionStorage.setItem('solace-theme', next);
+    } catch (_) {}
   };
 
   const handleConnect = async () => {

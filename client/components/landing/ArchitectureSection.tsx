@@ -55,8 +55,11 @@ const fmt = (sec: number) =>
   [Math.floor(sec / 3600) % 24, Math.floor(sec / 60) % 60, sec % 60].map((n) => String(n).padStart(2, '0')).join(':');
 
 // Newest first; deterministic so server and client render the same initial rows.
+// Ids count down so the top row has the highest id: each streamed row takes
+// `top id + 1`, which must not collide with a row already on screen (duplicate
+// keys made AnimatePresence duplicate/drop rows and stall the animation).
 const initialRows = (): LogRow[] =>
-  SEED.slice(0, VISIBLE_ROWS).map((r, i) => ({ ...r, id: i, time: fmt(BASE_SECONDS - i * 217) }));
+  SEED.slice(0, VISIBLE_ROWS).map((r, i) => ({ ...r, id: VISIBLE_ROWS - 1 - i, time: fmt(BASE_SECONDS - i * 217) }));
 
 export default function ArchitectureSection() {
   const [copied, setCopied] = useState(false);
