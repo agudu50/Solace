@@ -82,7 +82,7 @@ export default function RootLayout({
           }}
         />
       </head>
-      <body className={`${sans.variable} ${mono.variable} font-sans bg-[#f7f7f6] dark:bg-[#0e0e0e] text-slate-800 dark:text-slate-100 min-h-screen antialiased flex flex-col justify-between selection:bg-accent selection:text-white overflow-x-hidden w-full max-w-full`}>
+      <body className={`${sans.variable} ${mono.variable} font-sans bg-transparent text-slate-800 dark:text-slate-100 min-h-screen antialiased flex flex-col justify-between selection:bg-accent selection:text-white overflow-x-hidden w-full max-w-full`}>
         <ToastProvider>
           <WalletProvider>
             <NavProgress />
