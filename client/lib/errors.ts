@@ -12,6 +12,13 @@ export interface FriendlyError {
 
 const RULES: { test: RegExp; title: string; message: string; kind?: 'error' | 'info' }[] = [
   {
+    // An HTML page came back where JSON was expected: usually an API route the running
+    // server doesn't have (server not restarted after an update) or a proxy error page.
+    test: /unexpected token '?<'?|<!doctype|is not valid json|API route not found/i,
+    title: 'Server returned an unexpected response',
+    message: 'The Solace API may be restarting or out of date. Please try again in a moment; if it keeps happening, report it.',
+  },
+  {
     // node-postgres / database pool timeouts surfaced by the API
     test: /connection terminated|connection timeout|timeout expired|ETIMEDOUT|pool.*timeout/i,
     title: 'Server timed out',

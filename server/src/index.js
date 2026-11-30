@@ -153,6 +153,16 @@ app.get('/', (req, res) => {
   });
 });
 
+// Unknown API routes: answer in JSON (Express's default is an HTML page, which the
+// client can't parse and shows as "Unexpected token '<'").
+app.use('/api', (req, res) => {
+  res.status(404).json({
+    success: false,
+    error: `API route not found: ${req.method} ${req.originalUrl.split('?')[0]}`,
+    code: 'ROUTE_NOT_FOUND',
+  });
+});
+
 // Centralized error handler
 app.use((err, req, res, next) => {
   console.error('[!] Server Error:', err);
