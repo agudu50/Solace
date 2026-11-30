@@ -22,7 +22,7 @@ const fade = (delay = 0) => ({
 });
 
 export default function HeroSection() {
-  const { walletKey, connect, connecting } = useWallet();
+  const { walletKey, connect, connecting, sessionLoading } = useWallet();
   const [showPricing, setShowPricing] = useState(false);
 
   const handleConnectWallet = async () => {
@@ -79,7 +79,9 @@ export default function HeroSection() {
                 type="button"
                 onClick={handleConnectWallet}
                 disabled={connecting}
-                className={`${btn.link} ml-1 disabled:opacity-50`}
+                // While the session loads, the pre-paint auth hint hides this for signed-in users
+                // so it doesn't appear and then vanish.
+                className={`${btn.link} ml-1 disabled:opacity-50 ${sessionLoading ? 'auth-out-only' : ''}`}
               >
                 <Wallet className="w-4 h-4" />
                 {connecting ? 'Connecting…' : 'Connect Freighter'}
