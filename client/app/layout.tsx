@@ -42,22 +42,32 @@ export default function RootLayout({
   return (
     <html lang="en" suppressHydrationWarning>
       <head>
+        {/* Critical theme colours, inline so the very first frame is already the right
+            colour even before the Tailwind stylesheet has loaded (otherwise the browser
+            paints its default white page, then the body fades to dark: a light flicker). */}
+        <style
+          dangerouslySetInnerHTML={{
+            __html: `html{background:#f7f7f6;color-scheme:light}html.dark{background:#0e0e0e;color-scheme:dark}` +
+              // Pre-paint auth hint (set by the script below) so the navbar shows the right
+              // controls on the first frame instead of swapping them once the session loads.
+              `html[data-auth="in"] .auth-out-only{display:none!important}html:not([data-auth="in"]) .auth-in-only{display:none!important}`,
+          }}
+        />
         <script
           dangerouslySetInnerHTML={{
             __html: `
               try {
                 const theme = localStorage.getItem('solace-theme') || sessionStorage.getItem('solace-theme');
-                if (theme === 'dark' || (!theme && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
-                  document.documentElement.classList.add('dark');
-                } else {
-                  document.documentElement.classList.remove('dark');
-                }
+                const dark = theme === 'dark' || (!theme && window.matchMedia('(prefers-color-scheme: dark)').matches);
+                document.documentElement.classList.toggle('dark', dark);
+                document.documentElement.style.colorScheme = dark ? 'dark' : 'light';
                 // Logins now live in sessionStorage (end when the browser closes).
                 // Drop tokens persisted by older builds so they can't restore a session.
                 localStorage.removeItem('solace_auth_token');
                 localStorage.removeItem('solace_user_role');
                 const isDisconnected = localStorage.getItem('solace_wallet_disconnected') === 'true';
                 const authToken = sessionStorage.getItem('solace_auth_token');
+                document.documentElement.setAttribute('data-auth', !isDisconnected && authToken ? 'in' : 'out');
                 if (isDisconnected || !authToken) {
                   document.cookie = 'solace_connected_wallet=; path=/; max-age=0; SameSite=Lax';
                   document.cookie = 'solace_session=; path=/; max-age=0; SameSite=Lax';
@@ -72,7 +82,7 @@ export default function RootLayout({
           }}
         />
       </head>
-      <body className={`${sans.variable} ${mono.variable} font-sans bg-[#f7f7f6] dark:bg-[#0e0e0e] text-slate-800 dark:text-slate-100 min-h-screen antialiased flex flex-col justify-between selection:bg-accent selection:text-white transition-colors duration-200 overflow-x-hidden w-full max-w-full`}>
+      <body className={`${sans.variable} ${mono.variable} font-sans bg-[#f7f7f6] dark:bg-[#0e0e0e] text-slate-800 dark:text-slate-100 min-h-screen antialiased flex flex-col justify-between selection:bg-accent selection:text-white overflow-x-hidden w-full max-w-full`}>
         <ToastProvider>
           <WalletProvider>
             <NavProgress />

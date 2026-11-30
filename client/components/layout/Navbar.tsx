@@ -120,6 +120,7 @@ export default function Navbar() {
     } catch (_) {}
     const isDark = saved ? saved === 'dark' : window.matchMedia('(prefers-color-scheme: dark)').matches;
     document.documentElement.classList.toggle('dark', isDark);
+    document.documentElement.style.colorScheme = isDark ? 'dark' : 'light';
     setTheme(isDark ? 'dark' : 'light');
 
     const handleOpenInvariants = () => setShowInvariantsModal(true);
@@ -136,6 +137,7 @@ export default function Navbar() {
     const next = theme === 'dark' ? 'light' : 'dark';
     setTheme(next);
     document.documentElement.classList.toggle('dark', next === 'dark');
+    document.documentElement.style.colorScheme = next;
     // Remember the choice: across visits with Preferences consent, otherwise for this browser session.
     try {
       if (hasConsent('preferences')) localStorage.setItem('solace-theme', next);
@@ -238,8 +240,8 @@ export default function Navbar() {
               </a>
             ))}
           </nav>
-        ) : isAuthenticated ? (
-          <nav className="hidden md:flex items-center gap-1 text-sm" aria-label="App">
+        ) : isAuthenticated || sessionLoading ? (
+          <nav className={`hidden md:flex items-center gap-1 text-sm ${!isAuthenticated ? 'auth-in-only' : ''}`} aria-label="App">
             {navItems.map((item) => {
               const isActive = pathname === item.href;
               return (
@@ -357,13 +359,15 @@ export default function Navbar() {
                 </div>
               )}
             </div>
-          ) : sessionLoading ? (
-            <div
-              aria-hidden
-              className="w-36 h-8 rounded-md bg-slate-200/70 dark:bg-white/10 animate-pulse"
-            />
           ) : (
             <>
+              {/* While the session is still loading, the pre-paint `data-auth` hint decides what
+                  shows: signed-out visitors see these buttons immediately (no swap), while a
+                  returning signed-in user sees a placeholder until the account menu appears. */}
+              {sessionLoading && (
+                <div aria-hidden className="auth-in-only w-36 h-8 rounded-md bg-slate-200/70 dark:bg-white/10 animate-pulse" />
+              )}
+              <div className={`contents ${sessionLoading ? 'auth-out-only' : ''}`}>
               {/* Theme toggle (inside the account menu once connected) */}
               <button
                 type="button"
@@ -372,7 +376,9 @@ export default function Navbar() {
                 title={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
                 aria-label="Toggle theme"
               >
-                {theme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+                {/* Icon follows the html.dark class via CSS, so it is right on the first frame. */}
+                <Sun className="w-4 h-4 hidden dark:block" />
+                <Moon className="w-4 h-4 dark:hidden" />
               </button>
               {user ? (
                 <Link
@@ -400,6 +406,7 @@ export default function Navbar() {
                 <span className="hidden sm:inline">{connecting ? 'Connecting…' : 'Connect wallet'}</span>
                 <span className="sm:hidden">{connecting ? '…' : 'Connect'}</span>
               </button>
+              </div>
             </>
           )}
 
