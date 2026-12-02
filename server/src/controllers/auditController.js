@@ -12,6 +12,7 @@ import creditStore, {
   recordPurchaseAttempt,
 } from '../services/creditStore.js';
 import { notificationEvents } from '../services/notificationService.js';
+import { cidFromDigest, gatewayUrl } from '../services/ipfsService.js';
 
 export async function auditContract(req, res, next) {
   try {
@@ -225,6 +226,38 @@ async function findPublication(auditId) {
   return (await query('SELECT * FROM published_audit_reports WHERE audit_id = $1 LIMIT 1', [auditId])).rows[0] || null;
 }
 
+/** Pin the report to IPFS and remember the outcome. Never throws. */
+async function pinPublication(record) {
+  try {
+    const { pinReport } = await import('../services/ipfsService.js');
+    const pin = await pinReport({
+      canonicalReport: record.canonical_report_json,
+      digest: record.report_digest,
+      name: `solace-report-${record.report_digest.slice(0, 12)}`,
+    });
+    const { query, usePostgres, readTable, writeTable } = await import('../db/db.js');
+    if (usePostgres) {
+      await query('UPDATE published_audit_reports SET ipfs_status = $2, ipfs_provider_cid = $3 WHERE audit_id = $1', [
+        record.audit_id,
+        pin.status.slice(0, 160),
+        pin.providerCid || null,
+      ]);
+    } else {
+      const rows = readTable('published_audit_reports');
+      const row = rows.find((r) => r.audit_id === record.audit_id);
+      if (row) {
+        row.ipfs_status = pin.status;
+        row.ipfs_provider_cid = pin.providerCid || null;
+        writeTable('published_audit_reports', rows);
+      }
+    }
+    return pin;
+  } catch (err) {
+    console.warn(`[IPFS] Pinning failed: ${err.message}`);
+    return null;
+  }
+}
+
 async function savePublication(record) {
   const { readTable, writeTable, usePostgres, query } = await import('../db/db.js');
   if (usePostgres) {
@@ -240,6 +273,8 @@ async function savePublication(record) {
       writeTable('published_audit_reports', records);
     }
   }
+  // Best effort: keep an IPFS copy whose address is derivable from the on-chain fingerprint.
+  await pinPublication(record);
   return (await findPublication(record.audit_id)) || record;
 }
 
@@ -263,7 +298,7 @@ export async function listMyPublications(req, res) {
     if (usePostgres) {
       rows = (
         await query(
-          `SELECT p.audit_id, p.report_digest, p.transaction_hash, p.explorer_url, p.created_at,
+          `SELECT p.audit_id, p.report_digest, p.transaction_hash, p.explorer_url, p.created_at, p.ipfs_status, p.ipfs_provider_cid,
                   j.contract_name, j.contract_hash, j.risk_score, j.audit_type
            FROM published_audit_reports p
            JOIN ai_analysis_jobs j ON j.id = p.audit_id
@@ -291,6 +326,8 @@ export async function listMyPublications(req, res) {
         contractHash: r.contract_hash,
         riskScore: r.risk_score,
         auditType: r.audit_type,
+        ipfsPinned: String(r.ipfs_status || '').startsWith('pinned'),
+        ipfsUrl: gatewayUrl(r.ipfs_provider_cid || cidFromDigest(r.report_digest)),
       })),
     });
   } catch (error) {
@@ -408,11 +445,15 @@ export async function submitPublishAudit(req, res) {
   }
 }
 
-export function healthCheck(req, res) {
+export async function healthCheck(req, res) {
+  const { usePostgres } = await import('../db/db.js');
   res.status(200).json({
     success: true,
     service: 'Solace AI Security Audit Server',
     status: 'healthy',
+    // 'local-files' on a host with an ephemeral disk (e.g. Render free) means data is lost on restart.
+    storage: usePostgres ? 'postgres' : 'local-files',
+    storageWarning: usePostgres ? undefined : 'No database connected: data is kept in local files and is lost when this server restarts. Set DATABASE_URL.',
     engine: 'Solace Dual Flash AST Multi-Model Engine',
     candidateModels: CANDIDATE_MODELS,
     contract: sorobanService.getContractInfo(),

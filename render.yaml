@@ -26,3 +26,27 @@ services:
         sync: false
       - key: TREASURY_ADDRESS
         value: GABQOWDBI5MX6QYKP4JLB3PWJKVI7IXTQCNESBVSUK3SUUR2S3AEKAJX
+      # Required: without DATABASE_URL the API stores data on Render's disk, which is
+      # wiped on every restart/redeploy (free instances restart after ~15 min idle).
+      - key: DATABASE_URL
+        sync: false
+      - key: JWT_SECRET
+        sync: false
+      - key: NODE_ENV
+        value: production
+      - key: APP_URL
+        sync: false
+      - key: OPENROUTER_API_KEY
+        sync: false
+      - key: PINATA_JWT
+        sync: false
+      - key: SMTP_HOST
+        sync: false
+      - key: SMTP_PORT
+        value: "587"
+      - key: SMTP_USER
+        sync: false
+      - key: SMTP_PASS
+        sync: false
+      - key: MAIL_FROM
+        sync: false

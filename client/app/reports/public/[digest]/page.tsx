@@ -32,6 +32,14 @@ interface PublishedAuditResponse {
     explorerUrl: string;
     publishedAt: string;
   };
+  /** IPFS copy; `cid` is derived from the on-chain fingerprint. */
+  ipfs?: {
+    cid: string;
+    pinned: boolean;
+    status: string;
+    url: string;
+    providerCid: string | null;
+  };
 }
 
 const severityStyles: Record<string, string> = {
@@ -164,6 +172,41 @@ export default function PublicAuditReportPage() {
                 <p className="mt-4 text-sm text-slate-500">No findings were included in this report.</p>
               )}
             </section>
+
+            {data.ipfs && (
+              <section className="rounded-xl border border-slate-200 bg-white p-6 dark:border-white/10 dark:bg-[#141414] sm:p-8">
+                <h2 className="text-lg font-medium text-slate-900 dark:text-white">Independent copy on IPFS</h2>
+                <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
+                  {data.ipfs.pinned
+                    ? 'This exact report is stored on IPFS, so anyone can read it without relying on Solace.'
+                    : 'This report has not been copied to IPFS yet. Its IPFS address is already fixed by the fingerprint on Stellar.'}
+                </p>
+                <dl className="mt-4 space-y-3 text-sm">
+                  <div>
+                    <dt className="text-xs text-slate-500">IPFS address (CID)</dt>
+                    <dd className="mt-1 break-all font-mono text-xs">{data.ipfs.cid}</dd>
+                  </div>
+                </dl>
+                {data.ipfs.pinned && (
+                  <a
+                    href={data.ipfs.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="mt-4 inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-white/10 dark:text-slate-300 dark:hover:bg-white/[0.04]"
+                  >
+                    Open on IPFS <ExternalLink className="h-3.5 w-3.5" />
+                  </a>
+                )}
+                <details className="mt-4 text-xs text-slate-500">
+                  <summary className="cursor-pointer font-medium text-slate-700 dark:text-slate-300">How to verify this report yourself</summary>
+                  <ol className="mt-2 list-decimal space-y-1 pl-5 leading-relaxed">
+                    <li>Read the Stellar record: the Solace contract stores this report&apos;s fingerprint (SHA-256) in <code className="font-mono">contract_hash</code>.</li>
+                    <li>The IPFS address above is that same SHA-256, encoded as a CIDv1 (raw). Download the file from any IPFS gateway.</li>
+                    <li>Compute the SHA-256 of the downloaded bytes. It must equal the fingerprint on Stellar; any change to the report would break the match.</li>
+                  </ol>
+                </details>
+              </section>
+            )}
 
             <footer className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-5 text-xs text-slate-500 dark:border-white/10 dark:bg-[#141414]">
               <span>Source code and attack walkthroughs are not published.</span>

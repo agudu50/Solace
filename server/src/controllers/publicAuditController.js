@@ -1,6 +1,7 @@
 import sorobanService from '../services/sorobanService.js';
 import { verifyPublicReportDigest } from '../services/auditReportPublishing.js';
 import { query } from '../db/db.js';
+import { cidFromDigest, gatewayUrl, isIpfsConfigured, pinReport } from '../services/ipfsService.js';
 
 export async function getPublishedAudit(req, res) {
   const { digest } = req.params;
@@ -43,9 +44,32 @@ export async function getPublishedAudit(req, res) {
       return res.status(409).json({ success: false, error: 'The saved report does not match its Stellar record.' });
     }
 
+    // IPFS copy: the CID is derived from the on-chain fingerprint. If an earlier pin failed
+    // (or IPFS was configured later), try again now so the copy becomes available.
+    let ipfsStatus = record.ipfs_status || null;
+    let providerCid = record.ipfs_provider_cid || null;
+    if (isIpfsConfigured() && !(ipfsStatus || '').startsWith('pinned')) {
+      const pin = await pinReport({ canonicalReport, digest, name: `solace-report-${digest.slice(0, 12)}` });
+      ipfsStatus = pin.status;
+      providerCid = pin.providerCid || null;
+      await query('UPDATE published_audit_reports SET ipfs_status = $2, ipfs_provider_cid = $3 WHERE report_digest = $1', [
+        digest,
+        ipfsStatus.slice(0, 160),
+        providerCid,
+      ]).catch(() => {});
+    }
+    const cid = cidFromDigest(digest);
+
     return res.status(200).json({
       success: true,
       report,
+      ipfs: {
+        cid,
+        pinned: (ipfsStatus || '').startsWith('pinned'),
+        status: ipfsStatus || 'not pinned',
+        url: gatewayUrl(providerCid || cid),
+        providerCid,
+      },
       verification: {
         verified: true,
         digest,
