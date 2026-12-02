@@ -812,7 +812,8 @@ export async function loginWithEmail(email: string, password: string): Promise<A
   return data;
 }
 
-export async function requestPasswordReset(email: string): Promise<{ success: boolean; message: string; resetToken?: string }> {
+/** Sends a 6-digit reset code to the email. The code is never returned to the browser. */
+export async function requestPasswordReset(email: string): Promise<{ success: boolean; message: string }> {
   const res = await fetch(`${API_BASE_URL}/api/auth/forgot-password`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -825,11 +826,11 @@ export async function requestPasswordReset(email: string): Promise<{ success: bo
   return data;
 }
 
-export async function resetPasswordWithToken(token: string, newPassword: string): Promise<{ success: boolean; message: string }> {
+export async function resetPasswordWithToken(email: string, code: string, newPassword: string): Promise<{ success: boolean; message: string }> {
   const res = await fetch(`${API_BASE_URL}/api/auth/reset-password`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ token, newPassword }),
+    body: JSON.stringify({ email, code, newPassword }),
   });
   const data = await res.json();
   if (!res.ok || !data.success) {

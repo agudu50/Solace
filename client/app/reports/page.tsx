@@ -1,5 +1,6 @@
 'use client';
 import React, { useState, useEffect, Suspense } from 'react';
+import MyPublishedReports from '../../components/reports/MyPublishedReports';
 import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import dynamic from 'next/dynamic';
@@ -620,6 +621,9 @@ function ReportsContent() {
             </motion.div>
           )}
         </AnimatePresence>
+
+        {/* Reports this user published on Stellar (loaded from the API) */}
+        <MyPublishedReports />
 
         {/* History */}
         <div className="mt-10 flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4 mb-4">

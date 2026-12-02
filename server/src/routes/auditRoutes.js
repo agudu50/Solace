@@ -2,6 +2,7 @@ import { Router } from 'express';
 import {
   auditContract,
   preparePublishAudit,
+  listMyPublications,
   submitPublishAudit,
   healthCheck,
   getContractMetadata,
@@ -31,6 +32,7 @@ const router = Router();
 // Health & Core Audit
 router.get('/health', healthCheck);
 router.post('/audit', authenticate, auditContract);
+router.get('/audit/published/mine', requireAuth, listMyPublications);
 router.post('/audit/:auditId/publish/prepare', requireAuth, preparePublishAudit);
 router.post('/audit/:auditId/publish/submit', requireAuth, submitPublishAudit);
 router.get('/public/audits/:digest', getPublishedAudit);

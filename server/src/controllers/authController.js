@@ -303,8 +303,8 @@ export async function forgotPasswordHandler(req, res) {
  */
 export async function resetPasswordHandler(req, res) {
   try {
-    const { token, newPassword } = req.body || {};
-    const result = await resetPasswordWithToken(token, newPassword);
+    const { email, code, token, newPassword } = req.body || {};
+    const result = await resetPasswordWithToken(email, code || token, newPassword);
     res.json(result);
   } catch (err) {
     res.status(400).json({ success: false, error: err.message });
@@ -317,7 +317,7 @@ export async function resetPasswordHandler(req, res) {
  */
 export async function linkWalletHandler(req, res) {
   try {
-    if (!req.user || !req.user.userId) {
+    if (!req.user || !req.user.id) {
       return res.status(401).json({ success: false, error: 'Authentication required.' });
     }
 
@@ -341,12 +341,12 @@ export async function linkWalletHandler(req, res) {
 
     // 2. Link wallet to the user record
     const linkResult = await linkWalletToUser({
-      userId: req.user.userId,
+      userId: req.user.id,
       walletAddress: normalized,
     });
 
     // 3. Issue updated session
-    const updatedUser = await findUserById(req.user.userId);
+    const updatedUser = await findUserById(req.user.id);
     const session = await createSession(updatedUser);
 
     res.cookie('solace_session', session.token, {
@@ -385,8 +385,8 @@ export async function getMeHandler(req, res) {
     }
 
     let user = null;
-    if (req.user.userId) {
-      user = await findUserById(req.user.userId);
+    if (req.user.id) {
+      user = await findUserById(req.user.id);
     }
     if (!user && req.user.address) {
       user = await findUserByWallet(req.user.address);

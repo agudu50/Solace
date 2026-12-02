@@ -253,6 +253,53 @@ const publicationResponse = (saved) => ({
 });
 
 /**
+ * The signed-in user's published reports.
+ * GET /api/audit/published/mine
+ */
+export async function listMyPublications(req, res) {
+  try {
+    const { query, usePostgres, readTable } = await import('../db/db.js');
+    let rows = [];
+    if (usePostgres) {
+      rows = (
+        await query(
+          `SELECT p.audit_id, p.report_digest, p.transaction_hash, p.explorer_url, p.created_at,
+                  j.contract_name, j.contract_hash, j.risk_score, j.audit_type
+           FROM published_audit_reports p
+           JOIN ai_analysis_jobs j ON j.id = p.audit_id
+           WHERE j.user_id = $1 OR ($2::text IS NOT NULL AND j.wallet_address = $2)
+           ORDER BY p.created_at DESC LIMIT 100`,
+          [req.user.id, req.user.address || null]
+        )
+      ).rows;
+    } else {
+      const jobs = readTable('ai_analysis_jobs');
+      rows = readTable('published_audit_reports')
+        .map((p) => ({ p, j: jobs.find((x) => x.id === p.audit_id) }))
+        .filter(({ j }) => j && (j.user_id === req.user.id || (req.user.address && j.wallet_address === req.user.address)))
+        .map(({ p, j }) => ({ ...p, contract_name: j.contract_name, contract_hash: j.contract_hash, risk_score: j.risk_score, audit_type: j.audit_type }));
+    }
+    res.json({
+      success: true,
+      publications: rows.map((r) => ({
+        auditId: r.audit_id,
+        digest: r.report_digest,
+        transactionHash: r.transaction_hash || '',
+        explorerUrl: r.explorer_url,
+        publishedAt: r.created_at,
+        contractName: r.contract_name,
+        contractHash: r.contract_hash,
+        riskScore: r.risk_score,
+        auditType: r.audit_type,
+      })),
+    });
+  } catch (error) {
+    console.error(`[!] [Publish] List failed: ${error.message}`);
+    res.status(500).json({ success: false, error: 'Could not load your published reports.' });
+  }
+}
+
+/**
  * Step 1 of publishing: build the record_audit transaction with the user's wallet
  * as the fee payer. Solace co-signs only the auditor authorization.
  * POST /api/audit/:auditId/publish/prepare

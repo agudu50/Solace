@@ -42,10 +42,8 @@ export default function ForgotPasswordPage() {
     setLoading(true);
     try {
       const res = await requestPasswordReset(email);
-      setSuccess('Password reset token generated! You can now set your new password.');
-      if (res.resetToken) {
-        setResetToken(res.resetToken);
-      }
+      setSuccess(res.message || 'If an account exists for that email, a 6-digit code has been sent.');
+      setResetToken('');
       setStep('reset');
     } catch (err: any) {
       setError(err?.message || 'Password reset request failed.');
@@ -59,8 +57,8 @@ export default function ForgotPasswordPage() {
     setError('');
     setSuccess('');
 
-    if (!resetToken.trim()) {
-      setError('Reset token is required.');
+    if (!/^\d{6}$/.test(resetToken.trim())) {
+      setError('Enter the 6-digit code from the email.');
       return;
     }
 
@@ -76,7 +74,7 @@ export default function ForgotPasswordPage() {
 
     setLoading(true);
     try {
-      await resetPasswordWithToken(resetToken, newPassword);
+      await resetPasswordWithToken(email, resetToken.trim(), newPassword);
       setSuccess('Your password has been reset successfully! Redirecting to login...');
       setTimeout(() => {
         router.push('/login');
@@ -121,8 +119,8 @@ export default function ForgotPasswordPage() {
           </h1>
           <p className="text-xs text-center text-slate-500 dark:text-slate-400 leading-relaxed mb-6 font-medium">
             {step === 'request'
-              ? 'Enter your registered email address to receive a secure password recovery token.'
-              : 'Enter your recovery token and choose a new secure password.'}
+              ? "Enter your account's email address and we'll send you a 6-digit code."
+              : `Enter the 6-digit code we sent to ${email} and choose a new password. Check your spam folder if it isn't there.`}
           </p>
 
           {/* Feedback Messages */}
@@ -168,11 +166,11 @@ export default function ForgotPasswordPage() {
                 {loading ? (
                   <>
                     <Loader2 className="w-4 h-4 animate-spin" />
-                    <span>Requesting Token...</span>
+                    <span>Sending code...</span>
                   </>
                 ) : (
                   <>
-                    <span>Continue to Reset</span>
+                    <span>Send reset code</span>
                     <ArrowRight className="w-4 h-4" />
                   </>
                 )}
@@ -182,52 +180,56 @@ export default function ForgotPasswordPage() {
             /* STEP 2: RESET PASSWORD */
             <form onSubmit={handleResetPassword} className="space-y-4">
               <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-1.5">
-                  Recovery Token
+                <label htmlFor="reset-code" className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+                  6-digit code
                 </label>
                 <div className="relative">
-                  <KeyRound className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                  <KeyRound className="w-4 h-4 text-slate-400 dark:text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
                   <input
+                    id="reset-code"
                     type="text"
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
+                    maxLength={6}
                     required
                     value={resetToken}
-                    onChange={(e) => setResetToken(e.target.value)}
-                    placeholder="Paste recovery token"
-                    className="w-full bg-[#0e0e0e] border border-slate-800 rounded-xl pl-10 pr-4 py-2.5 text-xs font-mono text-slate-100 placeholder-slate-500 focus:outline-hidden focus:border-accent transition"
+                    onChange={(e) => setResetToken(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                    placeholder="123456"
+                    className="w-full bg-slate-50 dark:bg-[#0e0e0e] border border-slate-200 dark:border-slate-800 rounded-xl pl-10 pr-4 py-2.5 text-sm tracking-[0.3em] font-mono text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-600 focus:outline-hidden focus:border-accent transition"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-1.5">
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
                   New Password
                 </label>
                 <div className="relative">
-                  <Lock className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                  <Lock className="w-4 h-4 text-slate-400 dark:text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
                   <input
                     type="password"
                     required
                     value={newPassword}
                     onChange={(e) => setNewPassword(e.target.value)}
                     placeholder="Minimum 8 characters"
-                    className="w-full bg-[#0e0e0e] border border-slate-800 rounded-xl pl-10 pr-4 py-2.5 text-xs text-slate-100 placeholder-slate-500 focus:outline-hidden focus:border-accent transition"
+                    className="w-full bg-slate-50 dark:bg-[#0e0e0e] border border-slate-200 dark:border-slate-800 rounded-xl pl-10 pr-4 py-2.5 text-xs text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 focus:outline-hidden focus:border-accent transition"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-1.5">
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
                   Confirm New Password
                 </label>
                 <div className="relative">
-                  <Lock className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                  <Lock className="w-4 h-4 text-slate-400 dark:text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
                   <input
                     type="password"
                     required
                     value={confirmPassword}
                     onChange={(e) => setConfirmPassword(e.target.value)}
                     placeholder="Confirm new password"
-                    className="w-full bg-[#0e0e0e] border border-slate-800 rounded-xl pl-10 pr-4 py-2.5 text-xs text-slate-100 placeholder-slate-500 focus:outline-hidden focus:border-accent transition"
+                    className="w-full bg-slate-50 dark:bg-[#0e0e0e] border border-slate-200 dark:border-slate-800 rounded-xl pl-10 pr-4 py-2.5 text-xs text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 focus:outline-hidden focus:border-accent transition"
                   />
                 </div>
               </div>
@@ -249,6 +251,14 @@ export default function ForgotPasswordPage() {
                   </>
                 )}
               </button>
+              <div className="flex items-center justify-between text-[11px]">
+                <button type="button" onClick={() => { setStep('request'); setSuccess(''); setError(''); }} className="text-slate-500 hover:text-slate-900 dark:hover:text-white cursor-pointer">
+                  Use a different email
+                </button>
+                <button type="button" disabled={loading} onClick={(e) => handleRequestToken(e as unknown as React.FormEvent)} className="text-accent font-semibold hover:underline cursor-pointer disabled:opacity-50">
+                  Resend code
+                </button>
+              </div>
             </form>
           )}
 

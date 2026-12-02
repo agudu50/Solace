@@ -201,86 +201,108 @@ export async function loginEmailUser(email, password) {
   return user;
 }
 
+/* ------------------------------------------------------------------ */
+/* Password reset: 6-digit code sent by email                            */
+/* ------------------------------------------------------------------ */
+
+const RESET_CODE_TTL_MS = 15 * 60 * 1000;
+const RESET_MAX_ATTEMPTS = 5;
+const RESET_RESEND_MS = 60 * 1000;
+const resetAttempts = new Map(); // userId -> failed attempts for the current code
+const resetLastSent = new Map(); // email -> timestamp of last code
+
+const hashResetCode = (userId, code) => crypto.createHash('sha256').update(`${userId}:${code}`).digest('hex');
+
 /**
- * Request password recovery token
+ * Start a password reset. Always returns the same generic message (so it can't be
+ * used to discover which emails have accounts) and NEVER returns the code: the
+ * code is only delivered by email (or printed in the server log in development
+ * when SMTP isn't configured). Only a hash of the code is stored.
  */
 export async function requestPasswordReset(email) {
   if (!isValidEmail(email)) {
     throw new Error('Please enter a valid email address.');
   }
+  const generic = { success: true, message: 'If an account exists for that email, a 6-digit reset code has been sent. It expires in 15 minutes.' };
 
   const normalizedEmail = email.trim().toLowerCase();
-  const user = await findUserByEmail(normalizedEmail);
-  if (!user) {
-    // Return success to prevent email enumeration
-    return { success: true, message: 'If that email is registered, a reset link will be sent.' };
+  const last = resetLastSent.get(normalizedEmail) || 0;
+  if (Date.now() - last < RESET_RESEND_MS) {
+    throw new Error('A code was sent less than a minute ago. Please check your inbox (and spam folder) before requesting another.');
   }
+  resetLastSent.set(normalizedEmail, Date.now());
 
-  const resetToken = crypto.randomBytes(32).toString('hex');
-  const expiresAt = new Date(Date.now() + 3600000).toISOString(); // 1 hour expiration
+  const user = await findUserByEmail(normalizedEmail);
+  if (!user) return generic;
+
+  const code = String(crypto.randomInt(0, 1_000_000)).padStart(6, '0');
+  const codeHash = hashResetCode(user.id, code);
+  const expiresAt = new Date(Date.now() + RESET_CODE_TTL_MS).toISOString();
+  resetAttempts.delete(user.id);
 
   if (usePostgres) {
-    await query(
-      'UPDATE users SET reset_token = $1, reset_token_expires_at = $2, updated_at = NOW() WHERE id = $3',
-      [resetToken, expiresAt, user.id]
-    );
+    await query('UPDATE users SET reset_token = $1, reset_token_expires_at = $2, updated_at = NOW() WHERE id = $3', [codeHash, expiresAt, user.id]);
   } else {
     const users = readTable('users');
     const existing = users.find((u) => u.id === user.id);
     if (existing) {
-      existing.reset_token = resetToken;
+      existing.reset_token = codeHash;
       existing.reset_token_expires_at = expiresAt;
       existing.updated_at = new Date().toISOString();
       writeTable('users', users);
     }
   }
 
-  return {
-    success: true,
-    resetToken, // Returned for dev/test verification
-    expiresAt,
-    message: 'Password reset token generated successfully.',
-  };
+  const { sendPasswordResetCode } = await import('./mailService.js');
+  const status = await sendPasswordResetCode({ email: normalizedEmail, name: user.name, code });
+  if (status !== 'sent') {
+    if (process.env.NODE_ENV !== 'production') {
+      console.log(`[Auth] Password reset code for ${normalizedEmail}: ${code}  (email ${status}; shown here because this is not production)`);
+    } else {
+      console.warn(`[Auth] Password reset email for ${normalizedEmail} was not delivered: ${status}`);
+    }
+  }
+  return generic;
 }
 
 /**
- * Reset password using valid reset token
+ * Finish a password reset with the email + 6-digit code. Wrong codes count toward
+ * a limit; after RESET_MAX_ATTEMPTS the code is invalidated.
  */
-export async function resetPasswordWithToken(resetToken, newPassword) {
-  if (!resetToken || typeof resetToken !== 'string') {
-    throw new Error('Reset token is required.');
+export async function resetPasswordWithToken(email, code, newPassword) {
+  if (!isValidEmail(email || '')) throw new Error('Please enter the email address you requested the code for.');
+  if (!/^\d{6}$/.test(String(code || '').trim())) throw new Error('Enter the 6-digit code from the email.');
+  if (!newPassword || newPassword.length < 8) throw new Error('New password must be at least 8 characters long.');
+
+  const invalid = new Error('That code is invalid or has expired. Request a new code and try again.');
+  const user = await findUserByEmail(email.trim().toLowerCase());
+  if (!user || !user.reset_token || !user.reset_token_expires_at || new Date(user.reset_token_expires_at) <= new Date()) {
+    throw invalid;
   }
 
-  if (!newPassword || newPassword.length < 8) {
-    throw new Error('New password must be at least 8 characters long.');
+  const attempts = resetAttempts.get(user.id) || 0;
+  const given = Buffer.from(hashResetCode(user.id, String(code).trim()));
+  const stored = Buffer.from(String(user.reset_token));
+  const match = given.length === stored.length && crypto.timingSafeEqual(given, stored);
+  if (!match) {
+    resetAttempts.set(user.id, attempts + 1);
+    if (attempts + 1 >= RESET_MAX_ATTEMPTS) {
+      // Too many wrong guesses: burn the code.
+      if (usePostgres) await query('UPDATE users SET reset_token = NULL, reset_token_expires_at = NULL WHERE id = $1', [user.id]);
+      resetAttempts.delete(user.id);
+      throw new Error('Too many incorrect codes. Request a new code to try again.');
+    }
+    throw invalid;
   }
+  resetAttempts.delete(user.id);
 
   const now = new Date().toISOString();
-  let user = null;
-
-  if (usePostgres) {
-    const res = await query(
-      'SELECT * FROM users WHERE reset_token = $1 AND reset_token_expires_at > $2 LIMIT 1',
-      [resetToken, now]
-    );
-    user = res.rows[0];
-  } else {
-    const users = readTable('users');
-    user = users.find(
-      (u) => u.reset_token === resetToken && u.reset_token_expires_at && new Date(u.reset_token_expires_at) > new Date()
-    );
-  }
-
-  if (!user) {
-    throw new Error('Invalid or expired password reset token. Please request a new reset link.');
-  }
-
   const salt = crypto.randomBytes(16).toString('hex');
   const passwordHash = hashPassword(newPassword, salt);
 
   if (usePostgres) {
     await query(
-      `UPDATE users 
+      `UPDATE users
        SET password_hash = $1, password_salt = $2, reset_token = NULL, reset_token_expires_at = NULL, updated_at = $3
        WHERE id = $4`,
       [passwordHash, salt, now, user.id]

@@ -43,6 +43,8 @@ interface WalletContextType {
   loginWithEmail: (email: string, password: string) => Promise<AuthUser>;
   registerWithEmail: (name: string, email: string, password: string) => Promise<AuthUser>;
   linkWallet: (address: string) => Promise<void>;
+  /** Freighter address only; no sign-in, safe to cancel. */
+  requestWalletAddress: () => Promise<string>;
   refreshUser: () => Promise<void>;
   disconnect: () => void;
   setNetwork: (network: 'testnet' | 'mainnet') => void;
@@ -477,10 +479,39 @@ export function WalletProvider({
     } catch (_) {}
   }, [syncWalletToStorageAndCookies]);
 
+  // A cancelled wallet prompt or a sign-out sets 'solace_wallet_disconnected', which makes
+  // every page load treat the visitor as signed out. A successful email sign-in must clear it,
+  // or the new session is wiped again on the next load.
+  const clearSignedOutFlag = () => {
+    try {
+      localStorage.removeItem('solace_wallet_disconnected');
+      document.documentElement.setAttribute('data-auth', 'in');
+    } catch (_) {}
+  };
+
+  /**
+   * Ask Freighter for the wallet address only. Unlike connect(), this never signs in,
+   * never replaces the current session and never signs anyone out if cancelled.
+   * Used to link a wallet to an email account.
+   */
+  const requestWalletAddress = async (): Promise<string> => {
+    const netInfo = await getFreighterNetworkDetails();
+    if (netInfo && !netInfo.isTestnet) {
+      setDetectedWalletNetwork(netInfo.network);
+      setNetworkMismatch(true);
+      setShowNetworkModal(true);
+      throw new Error(`NETWORK_MISMATCH: Freighter is connected to ${netInfo.network}. Switch to Stellar Testnet and try again.`);
+    }
+    const key = await freighterConnect();
+    if (!key || !/^G[A-Z0-9]{55}$/.test(key)) throw new Error('Wallet access was cancelled in Freighter.');
+    return key;
+  };
+
   const loginWithEmail = async (email: string, pass: string): Promise<AuthUser> => {
     setConnecting(true);
     try {
       const res = await apiLoginEmail(email, pass);
+      clearSignedOutFlag();
       setUser(res.user);
       startSessionActivity();
       if (res.user.address) {
@@ -497,6 +528,7 @@ export function WalletProvider({
     setConnecting(true);
     try {
       const res = await apiRegisterEmail(name, email, pass);
+      clearSignedOutFlag();
       setUser(res.user);
       startSessionActivity();
       return res.user;
@@ -632,6 +664,7 @@ export function WalletProvider({
         loginWithEmail,
         registerWithEmail,
         linkWallet,
+        requestWalletAddress,
         refreshUser,
         disconnect,
         setNetwork,

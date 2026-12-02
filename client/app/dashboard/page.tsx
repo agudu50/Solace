@@ -54,7 +54,7 @@ export default function DashboardPage() {
   const [selectedAuditMode, setSelectedAuditMode] = useState<'ALL' | 'PRE' | 'POST'>('ALL');
   const [activeAudit, setActiveAudit] = useState<ActiveAuditInfo | null>(null);
   const [auditHistory, setAuditHistory] = useState<any[]>([]);
-  const { walletKey: connectedWallet, network, connect, user, linkWallet, refreshUser, sessionLoading } = useWallet();
+  const { walletKey: connectedWallet, network, connect, user, linkWallet, refreshUser, sessionLoading, requestWalletAddress } = useWallet();
   const [connectingWallet, setConnectingWallet] = useState<boolean>(false);
   const [copiedWallet, setCopiedWallet] = useState<boolean>(false);
   const [linkingWallet, setLinkingWallet] = useState<boolean>(false);
@@ -240,9 +240,11 @@ export default function DashboardPage() {
     setLinkError('');
     setLinkSuccess('');
     try {
+      // Get the address without signing in: connect() would replace (or, if cancelled,
+      // wipe) the email session. linkWallet() then proves ownership with a signature.
       let key = connectedWallet;
       if (!key) {
-        key = await connect();
+        key = await requestWalletAddress();
       }
       if (!key) {
         throw new Error('No Freighter wallet address detected.');
