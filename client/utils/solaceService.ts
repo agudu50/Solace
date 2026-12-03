@@ -30,7 +30,7 @@ export interface FreighterNetworkResult {
  */
 export async function getFreighterNetworkDetails(): Promise<FreighterNetworkResult | null> {
   if (typeof window === 'undefined') return null;
-  if (!((window as any).freighter || (window as any).stellar)) return null;
+  if (!(await checkFreighterInstalled())) return null;
   try {
     const details = await getNetworkDetails();
     if (details && !details.error) {
@@ -79,11 +79,33 @@ export async function detectWalletNetwork(): Promise<'testnet' | 'mainnet'> {
 }
 
 /**
- * Check if the Freighter browser extension is available
+ * Check if the Freighter browser extension is available.
+ *
+ * Current Freighter versions do not create a `window.freighter` object: the extension
+ * answers messages instead. freighter-api's isConnected() sends that message (and
+ * still accepts the old global), so ask it, with a short timeout so a browser without
+ * the extension gets a prompt answer. A positive result is cached; a negative one is
+ * re-checked next time (the user may have just installed or enabled it).
  */
+let freighterDetected: boolean | null = null;
+
 export async function checkFreighterInstalled(): Promise<boolean> {
   if (typeof window === 'undefined') return false;
-  return Boolean((window as any).freighter || (window as any).stellar);
+  if (freighterDetected) return true;
+  if ((window as any).freighter || (window as any).stellar) {
+    freighterDetected = true;
+    return true;
+  }
+  try {
+    const res: any = await Promise.race([
+      isConnected(),
+      new Promise((resolve) => setTimeout(() => resolve({ isConnected: false }), 2500)),
+    ]);
+    freighterDetected = Boolean(res?.isConnected);
+  } catch {
+    freighterDetected = false;
+  }
+  return freighterDetected;
 }
 
 /**
@@ -95,7 +117,10 @@ export async function connectWallet(): Promise<string> {
   if (typeof window === 'undefined') {
     throw new Error('Wallet connection is only supported in browser environments.');
   }
-  if (!((window as any).freighter || (window as any).stellar)) {
+  // Fail fast only when we already know the extension is missing. Otherwise go straight
+  // to requestAccess(): extra awaiting here can cost the click's user activation, and a
+  // missing extension is still caught (and re-checked) in the error handler below.
+  if (freighterDetected === false && !(await checkFreighterInstalled())) {
     throw new Error('FREIGHTER_NOT_INSTALLED');
   }
 
