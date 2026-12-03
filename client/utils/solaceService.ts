@@ -30,6 +30,7 @@ export interface FreighterNetworkResult {
  */
 export async function getFreighterNetworkDetails(): Promise<FreighterNetworkResult | null> {
   if (typeof window === 'undefined') return null;
+  if (!((window as any).freighter || (window as any).stellar)) return null;
   try {
     const details = await getNetworkDetails();
     if (details && !details.error) {
@@ -93,6 +94,9 @@ export async function checkFreighterInstalled(): Promise<boolean> {
 export async function connectWallet(): Promise<string> {
   if (typeof window === 'undefined') {
     throw new Error('Wallet connection is only supported in browser environments.');
+  }
+  if (!((window as any).freighter || (window as any).stellar)) {
+    throw new Error('FREIGHTER_NOT_INSTALLED');
   }
 
   // 1. Immediately initiate access request without any intermediate async delay.

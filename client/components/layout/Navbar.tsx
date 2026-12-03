@@ -155,7 +155,7 @@ export default function Navbar() {
         return;
       }
       if (msg === 'FREIGHTER_NOT_INSTALLED') {
-        window.open('https://www.freighter.app/', '_blank');
+        return;
       }
       // Cancellations, timeouts and the rest are translated by friendlyError().
       toast.error(err, 'Connection failed.');

@@ -87,7 +87,9 @@ export default function PricingModal({ isOpen, onClose, onPurchaseSuccess }: Pri
         setPurchaseStep('Connecting Freighter…');
         activeWallet = await connect();
       } catch (err: any) {
-        setError(err?.message || 'Wallet connection was cancelled.');
+        if (err?.message !== 'FREIGHTER_NOT_INSTALLED') {
+          setError(err?.message || 'Wallet connection was cancelled.');
+        }
         setPurchaseStep('');
         setPurchasing(false);
         return;

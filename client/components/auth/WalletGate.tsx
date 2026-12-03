@@ -51,7 +51,7 @@ export default function WalletGate({ children, pageTitle, description }: WalletG
     } catch (err: any) {
       const msg = err?.message || 'Connection failed.';
       if (msg === 'FREIGHTER_NOT_INSTALLED') {
-        setErrorMsg('Freighter wallet extension was not detected in this browser. Please install Freighter from freighter.app or open in a browser with Freighter active.');
+        return;
       } else if (msg.toLowerCase().includes('reject') || msg.toLowerCase().includes('cancel') || msg.toLowerCase().includes('declined')) {
         setErrorMsg('Wallet authorization was cancelled in Freighter. Please enter your password to connect.');
       } else {

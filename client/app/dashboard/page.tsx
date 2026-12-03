@@ -227,9 +227,7 @@ export default function DashboardPage() {
     try {
       await connect();
     } catch (err: any) {
-      if (err?.message === 'FREIGHTER_NOT_INSTALLED') {
-        window.open('https://www.freighter.app/', '_blank');
-      }
+      if (err?.message === 'FREIGHTER_NOT_INSTALLED') return;
     } finally {
       setConnectingWallet(false);
     }
@@ -259,12 +257,9 @@ export default function DashboardPage() {
         // Network mismatch prompt is opened globally by WalletContext
         return;
       }
-      if (err?.message === 'FREIGHTER_NOT_INSTALLED') {
-        window.open('https://www.freighter.app/', '_blank');
-      } else {
-        setLinkError(err?.message || 'Failed to link Stellar wallet.');
-        setTimeout(() => setLinkError(''), 6000);
-      }
+      if (err?.message === 'FREIGHTER_NOT_INSTALLED') return;
+      setLinkError(err?.message || 'Failed to link Stellar wallet.');
+      setTimeout(() => setLinkError(''), 6000);
     } finally {
       setLinkingWallet(false);
     }

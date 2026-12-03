@@ -89,9 +89,21 @@ async function callOpenRouterAudit({ modelId, codeSnippet, isPostDeployment }) {
   if (!apiKey || apiKey.length <= 10 || apiKey.includes('your_openrouter_key')) {
     return null;
   }
+  // 'off' disables an engine slot (e.g. paid models while the account has no credit).
+  if (!modelId || modelId === 'off') return null;
+
+  // Free (':free') models are reasoning models: they need room to think before the JSON,
+  // or the reply is cut off. Paid models keep a tighter cap to stay within small balances.
+  const isFree = modelId.endsWith(':free');
+  const maxTokens = isFree
+    ? Number(process.env.OPENROUTER_FREE_MAX_TOKENS) || 20000
+    : Number(process.env.OPENROUTER_MAX_TOKENS) || 3500;
+  const timeoutMs = Number(process.env.OPENROUTER_TIMEOUT_MS) || (isFree ? 180000 : 90000);
 
   console.log(`[*] [OpenRouter] Invoking live OpenRouter model ${modelId}...`);
-  const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+  let response;
+  for (let attempt = 1; ; attempt++) {
+  response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -111,11 +123,21 @@ async function callOpenRouterAudit({ modelId, codeSnippet, isPostDeployment }) {
       temperature: 0.1,
       // Without a cap OpenRouter reserves the model's full output window (16k+ tokens)
       // against the account balance and rejects the call with 402 on smaller balances.
-      max_tokens: Number(process.env.OPENROUTER_MAX_TOKENS) || 3500,
+      max_tokens: maxTokens,
+      // Force a JSON reply, and keep the model's reasoning short and out of the answer.
+      response_format: { type: 'json_object' },
+      reasoning: { effort: 'low', exclude: true },
     }),
     // The attack-surface walkthrough makes replies longer; don't hang the audit forever.
-    signal: AbortSignal.timeout(Number(process.env.OPENROUTER_TIMEOUT_MS) || 90000),
+    signal: AbortSignal.timeout(timeoutMs),
   });
+  // Free models share capacity and are often briefly rate-limited: retry once.
+  if (response.status === 429 && attempt < 2) {
+    await new Promise((r) => setTimeout(r, 8000));
+    continue;
+  }
+  break;
+  }
 
   if (!response.ok) {
     const errText = await response.text();
@@ -259,7 +281,7 @@ async function runOpenAIAudit(codeSnippet, isPostDeployment, referenceAnalysis) 
   }
 
   // Fallback to OpenRouter when OPENAI_API_KEY is absent or failed
-  const openRouterOpenAIModel = process.env.OPENROUTER_OPENAI_MODEL || process.env.OPENROUTER_MODEL || 'openai/gpt-4o';
+  const openRouterOpenAIModel = process.env.OPENROUTER_OPENAI_MODEL || 'openai/gpt-4o';
   try {
     const orResult = await callOpenRouterAudit({
       modelId: openRouterOpenAIModel,
@@ -396,15 +418,31 @@ async function runAnthropicAudit(codeSnippet, isPostDeployment, referenceAnalysi
  */
 async function runOpenRouterAudit(codeSnippet, isPostDeployment) {
   const startTime = Date.now();
-  const modelId = process.env.OPENROUTER_MODEL || 'openai/gpt-4o-mini';
+  // Comma-separated list, tried in order (e.g. free models first, then a fallback).
+  // Benchmarked free models that found every planted bug: ERNIE 5.5 Flash (~25 s), Nemotron 3.5 Super (~90 s).
+  const candidates = (process.env.OPENROUTER_MODEL || 'baidu/ernie-5.5-flash-preview:free,nvidia/nemotron-3.5-super-vl:free')
+    .split(',')
+    .map((m) => m.trim())
+    .filter(Boolean);
 
   try {
-    const orResult = await callOpenRouterAudit({
-      modelId,
-      codeSnippet,
-      isPostDeployment,
-    });
-    if (!orResult) return null;
+    let orResult = null;
+    let modelId = candidates[0];
+    let lastError = null;
+    for (const candidate of candidates) {
+      try {
+        orResult = await callOpenRouterAudit({ modelId: candidate, codeSnippet, isPostDeployment });
+        modelId = candidate;
+        if (orResult) break;
+      } catch (err) {
+        lastError = err;
+        console.warn(`[!] [OpenRouter Runner] ${candidate} failed: ${err.message.slice(0, 120)}. Trying next model...`);
+      }
+    }
+    if (!orResult) {
+      if (lastError) throw lastError;
+      return null;
+    }
 
     return {
       modelId,

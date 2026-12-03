@@ -36,11 +36,10 @@ export default function RootLayout({
   // prefetch, a server round-trip per click). The wallet session is restored
   // client-side by WalletProvider, which never used these initial values.
 
-  // No className on <html>: the theme script below owns its `dark` class. If React ever
-  // re-renders the root (e.g. after a hydration mismatch) it would otherwise reset the class
-  // attribute and drop dark mode. Font variables live on <body> instead.
+  // Render the app's dark theme by default so the server HTML cannot briefly expose the
+  // light-mode background. The head script adjusts this before paint for saved/system light mode.
   return (
-    <html lang="en" suppressHydrationWarning>
+    <html lang="en" className="dark" suppressHydrationWarning>
       <head>
         {/* Critical theme colours, inline so the very first frame is already the right
             colour even before the Tailwind stylesheet has loaded (otherwise the browser

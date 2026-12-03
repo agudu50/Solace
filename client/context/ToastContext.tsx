@@ -52,6 +52,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
       dismiss,
       error: (err, fallback) => {
         const f = friendlyError(err, fallback);
+        if (f.detail === 'FREIGHTER_NOT_INSTALLED') return 0;
         const isError = f.kind !== 'info';
         return show({
           tone: isError ? 'error' : 'info',

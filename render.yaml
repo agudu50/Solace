@@ -13,7 +13,7 @@ services:
       - key: GEMINI_API_KEY
         sync: false
       - key: GEMINI_MODELS
-        value: gemini-3.5-flash-lite,gemini-flash-lite-latest,gemini-3.1-flash-lite,gemini-3.5-flash,gemini-3.6-flash
+        value: gemini-4-hydrogen,gemini-3.5-flash-lite,gemini-3.8-flash
       - key: STELLAR_RPC_URL
         value: https://soroban-testnet.stellar.org
       - key: STELLAR_NETWORK_PASSPHRASE
@@ -38,6 +38,15 @@ services:
         sync: false
       - key: OPENROUTER_API_KEY
         sync: false
+      # Free OpenRouter models (benchmarked); paid slots off until the account has credit
+      - key: OPENROUTER_MODEL
+        value: baidu/ernie-5.5-flash-preview:free,nvidia/nemotron-3.5-super-vl:free
+      - key: OPENROUTER_OPENAI_MODEL
+        value: "off"
+      - key: OPENROUTER_ANTHROPIC_MODEL
+        value: "off"
+      - key: OPENROUTER_GEMINI_MODEL
+        value: "off"
       - key: PINATA_JWT
         sync: false
       - key: SMTP_HOST

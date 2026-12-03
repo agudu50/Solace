@@ -18,6 +18,7 @@ import {
   type AuthUser,
 } from '../utils/solaceService';
 import NetworkSwitchModal from '../components/auth/NetworkSwitchModal';
+import WalletUnavailableModal from '../components/auth/WalletUnavailableModal';
 import { useToast } from './ToastContext';
 import { hasConsent } from '../lib/consent';
 
@@ -102,10 +103,23 @@ export function WalletProvider({
   const [detectedWalletNetwork, setDetectedWalletNetwork] = useState<string>('TESTNET');
   const [networkMismatch, setNetworkMismatch] = useState<boolean>(false);
   const [showNetworkModal, setShowNetworkModal] = useState<boolean>(false);
+  const [showWalletUnavailableModal, setShowWalletUnavailableModal] = useState<boolean>(false);
   const [connecting, setConnecting] = useState<boolean>(false);
   const [freighterReady, setFreighterReady] = useState<boolean | null>(null);
   const [user, setUser] = useState<AuthUser | null>(null);
   const [sessionLoading, setSessionLoading] = useState<boolean>(true);
+
+  const requestFreighterConnection = async () => {
+    try {
+      return await freighterConnect();
+    } catch (err) {
+      if (err instanceof Error && err.message === 'FREIGHTER_NOT_INSTALLED') {
+        setShowWalletUnavailableModal(true);
+      }
+      throw err;
+    }
+  };
+  const closeWalletUnavailableModal = useCallback(() => setShowWalletUnavailableModal(false), []);
 
   // Only super admins may use the admin console; the plain 'admin' role grants nothing.
   const isAdmin = Boolean(user && user.role === 'super_admin');
@@ -339,7 +353,7 @@ export function WalletProvider({
       }
 
       // 2. Prompt Freighter to unlock and approve access (requires password)
-      const key = await freighterConnect();
+      const key = await requestFreighterConnection();
       if (!key || !/^G[A-Z0-9]{55}$/.test(key)) {
         throw new Error('Wallet authorization was cancelled. Please unlock Freighter and approve access.');
       }
@@ -411,7 +425,7 @@ export function WalletProvider({
       }
 
       // 2. Prompt Freighter to unlock and request access (user MUST type password in Freighter)
-      const key = await freighterConnect();
+      const key = await requestFreighterConnection();
       if (!key || !/^G[A-Z0-9]{55}$/.test(key)) {
         throw new Error('Wallet authorization was cancelled. Please unlock Freighter and approve access.');
       }
@@ -502,7 +516,7 @@ export function WalletProvider({
       setShowNetworkModal(true);
       throw new Error(`NETWORK_MISMATCH: Freighter is connected to ${netInfo.network}. Switch to Stellar Testnet and try again.`);
     }
-    const key = await freighterConnect();
+    const key = await requestFreighterConnection();
     if (!key || !/^G[A-Z0-9]{55}$/.test(key)) throw new Error('Wallet access was cancelled in Freighter.');
     return key;
   };
@@ -679,6 +693,15 @@ export function WalletProvider({
         currentNetwork={detectedWalletNetwork}
         requiredNetwork="Stellar Testnet (Protocol 22)"
         onRecheckAndConnect={handleRecheckAndConnect}
+      />
+      <WalletUnavailableModal
+        isOpen={showWalletUnavailableModal}
+        onClose={closeWalletUnavailableModal}
+        onCheckAgain={async () => {
+          const detected = await checkFreighterInstalled();
+          setFreighterReady(detected);
+          return detected;
+        }}
       />
     </WalletContext.Provider>
   );

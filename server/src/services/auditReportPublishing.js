@@ -41,3 +41,23 @@ export function verifyPublicReportDigest(canonicalReport, expectedDigest) {
   const calculatedDigest = crypto.createHash('sha256').update(canonicalReport).digest('hex');
   return calculatedDigest === expectedDigest;
 }
+
+export function findPublicAuditReportByDigest(jobs, expectedDigest) {
+  for (const job of jobs) {
+    let report = job.report_json;
+    if (typeof report === 'string') {
+      try {
+        report = JSON.parse(report);
+      } catch {
+        continue;
+      }
+    }
+    if (!report || !Array.isArray(report.vulnerabilities)) continue;
+
+    const built = buildPublicAuditReport(job.id, job, report);
+    if (built.reportDigest === expectedDigest) {
+      return { job, ...built };
+    }
+  }
+  return null;
+}

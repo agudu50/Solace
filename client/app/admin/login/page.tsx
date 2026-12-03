@@ -148,7 +148,7 @@ export default function AdminLoginPage() {
       }
     } catch (err: any) {
       timers.forEach(clearTimeout);
-      setError(classifyError(err, walletKey));
+      if (err?.message !== 'FREIGHTER_NOT_INSTALLED') setError(classifyError(err, walletKey));
       setStep(-1);
     } finally {
       setLoading(false);

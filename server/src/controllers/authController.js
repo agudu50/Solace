@@ -17,6 +17,7 @@ import {
 } from '../services/userService.js';
 import { createSession, revokeSession } from '../services/sessionService.js';
 import { getUserBalance } from '../services/creditStore.js';
+import { publicError } from '../utils/publicError.js';
 
 /**
  * Request an authentication challenge
@@ -63,7 +64,7 @@ export async function getChallengeHandler(req, res) {
     console.error('[Auth] Error generating challenge:', err.message);
     res.status(500).json({
       success: false,
-      error: err.message || 'Failed to generate authentication challenge.',
+      error: publicError(err, 'Failed to generate authentication challenge.'),
     });
   }
 }
@@ -177,7 +178,7 @@ export async function verifyChallengeHandler(req, res) {
     const statusCode = err.message.includes('expired') || err.message.includes('already been used') ? 401 : 400;
     res.status(statusCode).json({
       success: false,
-      error: err.message || 'Signature verification failed.',
+      error: publicError(err, 'Signature verification failed.'),
     });
   }
 }

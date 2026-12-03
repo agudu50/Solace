@@ -10,11 +10,11 @@ const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
 
 // Prioritize ultra-fast, low-latency models with high availability
 export const CANDIDATE_MODELS = (process.env.GEMINI_MODELS?.split(',').map((m) => m.trim()).filter(Boolean)) || [
+  // Benchmarked on a Soroban contract with planted bugs: Hydrogen found every bug in
+  // every run; Flash-Lite is the fast fallback when Hydrogen is busy or rate-limited.
+  'gemini-4-hydrogen',
   'gemini-3.5-flash-lite',
-  'gemini-flash-lite-latest',
-  'gemini-3.1-flash-lite',
-  'gemini-3.5-flash',
-  'gemini-3.6-flash',
+  'gemini-3.8-flash',
 ];
 
 // In-memory cache to make repeated audits instantaneous (0ms)
@@ -47,6 +47,9 @@ export async function analyzeContractWithGemini(codeSnippet, isPostDeployment = 
         ],
         config: {
           responseMimeType: 'application/json',
+          // Cap each attempt: a busy model can hold the request for minutes before
+          // answering 503. Timing out moves on to the next (faster) candidate sooner.
+          abortSignal: AbortSignal.timeout(Number(process.env.GEMINI_TIMEOUT_MS) || 120000),
         }
       });
 

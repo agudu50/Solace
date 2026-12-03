@@ -8,6 +8,7 @@ import adminRoutes from './routes/adminRoutes.js';
 import { initDb } from './db/db.js';
 import publicRoutes from './routes/publicRoutes.js';
 import { recordRequest, routeKey } from './services/telemetryService.js';
+import { publicError } from './utils/publicError.js';
 import { createIssue } from './services/issueService.js';
 
 dotenv.config();
@@ -169,7 +170,7 @@ app.use((err, req, res, next) => {
   const status = err.statusCode || 500;
   res.status(status).json({
     success: false,
-    error: err.message || 'Internal Server Error',
+    error: publicError(err, 'Internal Server Error'),
   });
 });
 

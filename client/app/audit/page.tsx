@@ -365,7 +365,7 @@ export default function AuditStudioPage() {
         setAuditStep('Connecting Freighter Wallet...');
         activeWallet = await connect();
       } catch (err: any) {
-        if (!err?.message?.includes('NETWORK_MISMATCH')) {
+        if (!err?.message?.includes('NETWORK_MISMATCH') && err?.message !== 'FREIGHTER_NOT_INSTALLED') {
           setError(err?.message || 'Wallet connection was cancelled.');
         }
         setLoading(false);
@@ -2553,7 +2553,7 @@ function AttackSurfaceList({ entries }: { entries: AttackSurfaceEntry[] }) {
                       {f.clues.map((c, j) => (
                         <li key={j} className="flex items-start gap-2 text-slate-700 dark:text-slate-300 leading-relaxed min-w-0">
                           <AlertTriangle className="w-3.5 h-3.5 mt-0.5 shrink-0 text-amber-500" />
-                          <span className="min-w-0 break-words [overflow-wrap:anywhere]">{c}</span>
+                          <span className="min-w-0 [overflow-wrap:anywhere]">{c}</span>
                         </li>
                       ))}
                     </ul>
@@ -2566,7 +2566,7 @@ function AttackSurfaceList({ entries }: { entries: AttackSurfaceEntry[] }) {
                       {f.guards.map((g, j) => (
                         <li key={j} className="flex items-start gap-2 text-slate-700 dark:text-slate-300 min-w-0">
                           <ShieldCheck className="w-3.5 h-3.5 mt-0.5 shrink-0 text-emerald-500" />
-                          <span className="min-w-0 break-words [overflow-wrap:anywhere]">{g}</span>
+                          <span className="min-w-0 [overflow-wrap:anywhere]">{g}</span>
                         </li>
                       ))}
                     </ul>
@@ -2576,7 +2576,7 @@ function AttackSurfaceList({ entries }: { entries: AttackSurfaceEntry[] }) {
                 {f.hardening && (
                   <div className="p-3 rounded-xl bg-emerald-500/[0.07] dark:bg-emerald-500/[0.08]">
                     <p className="text-[10px] font-semibold uppercase tracking-wider text-emerald-700 dark:text-emerald-400 mb-1">How to harden it</p>
-                    <p className="text-slate-800 dark:text-slate-200 leading-relaxed break-words [overflow-wrap:anywhere]">{f.hardening}</p>
+                    <p className="text-slate-800 dark:text-slate-200 leading-relaxed [overflow-wrap:anywhere]">{f.hardening}</p>
                   </div>
                 )}
 
