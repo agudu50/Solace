@@ -81,6 +81,11 @@ export function validateSmartContractCode(codeSnippet) {
   return { isSmartContract: true, reason: '' };
 }
 
+// Free models tried in order by the OpenRouter engine. ERNIE and Nemotron found every
+// planted bug in benchmarks; Gemma 4 31B is a last resort when both are rate-limited.
+const DEFAULT_OPENROUTER_MODELS =
+  'baidu/ernie-5.5-flash-preview:free,nvidia/nemotron-3.5-super-vl:free,google/gemma-4-31b-it:free';
+
 /**
  * Shared OpenRouter Chat Completions helper (OpenAI-compatible API)
  */
@@ -101,8 +106,17 @@ async function callOpenRouterAudit({ modelId, codeSnippet, isPostDeployment }) {
   const timeoutMs = Number(process.env.OPENROUTER_TIMEOUT_MS) || (isFree ? 180000 : 90000);
 
   console.log(`[*] [OpenRouter] Invoking live OpenRouter model ${modelId}...`);
+  // Free models share upstream capacity and often return 429 / 5xx or drop the
+  // connection for a few seconds. Retry those with backoff (honouring Retry-After).
+  const maxAttempts = Number(process.env.OPENROUTER_MAX_ATTEMPTS) || 3;
+  const backoffMs = (attempt, retryAfter) => {
+    const hinted = Number(retryAfter) * 1000;
+    if (hinted > 0) return Math.min(hinted, 30000);
+    return [5000, 12000, 25000][attempt - 1] ?? 25000;
+  };
   let response;
   for (let attempt = 1; ; attempt++) {
+  try {
   response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
     method: 'POST',
     headers: {
@@ -131,9 +145,19 @@ async function callOpenRouterAudit({ modelId, codeSnippet, isPostDeployment }) {
     // The attack-surface walkthrough makes replies longer; don't hang the audit forever.
     signal: AbortSignal.timeout(timeoutMs),
   });
-  // Free models share capacity and are often briefly rate-limited: retry once.
-  if (response.status === 429 && attempt < 2) {
-    await new Promise((r) => setTimeout(r, 8000));
+  } catch (err) {
+    // A timeout means the model was slow, not briefly busy: move on to the next model.
+    if (err?.name === 'TimeoutError' || attempt >= maxAttempts) throw err;
+    console.warn(`[!] [OpenRouter] ${modelId} network error (${err.message}); retry ${attempt}/${maxAttempts - 1}...`);
+    await new Promise((r) => setTimeout(r, backoffMs(attempt)));
+    continue;
+  }
+  const retryable = response.status === 429 || response.status === 502 || response.status === 503;
+  if (retryable && attempt < maxAttempts) {
+    const wait = backoffMs(attempt, response.headers.get('retry-after'));
+    console.warn(`[!] [OpenRouter] ${modelId} returned ${response.status}; retry ${attempt}/${maxAttempts - 1} in ${wait / 1000}s...`);
+    await response.body?.cancel().catch(() => {});
+    await new Promise((r) => setTimeout(r, wait));
     continue;
   }
   break;
@@ -420,24 +444,35 @@ async function runOpenRouterAudit(codeSnippet, isPostDeployment) {
   const startTime = Date.now();
   // Comma-separated list, tried in order (e.g. free models first, then a fallback).
   // Benchmarked free models that found every planted bug: ERNIE 5.5 Flash (~25 s), Nemotron 3.5 Super (~90 s).
-  const candidates = (process.env.OPENROUTER_MODEL || 'baidu/ernie-5.5-flash-preview:free,nvidia/nemotron-3.5-super-vl:free')
+  const candidates = (process.env.OPENROUTER_MODEL || DEFAULT_OPENROUTER_MODELS)
     .split(',')
     .map((m) => m.trim())
     .filter(Boolean);
+  // Overall budget so a run of slow/busy free models can't stall the audit indefinitely.
+  const budgetMs = Number(process.env.OPENROUTER_TOTAL_BUDGET_MS) || 420000;
 
   try {
     let orResult = null;
     let modelId = candidates[0];
     let lastError = null;
-    for (const candidate of candidates) {
-      try {
-        orResult = await callOpenRouterAudit({ modelId: candidate, codeSnippet, isPostDeployment });
-        modelId = candidate;
-        if (orResult) break;
-      } catch (err) {
-        lastError = err;
-        console.warn(`[!] [OpenRouter Runner] ${candidate} failed: ${err.message.slice(0, 120)}. Trying next model...`);
+    // Pass 1 tries every model; pass 2 retries only those that were rate-limited or
+    // unreachable (not slow or broken), since upstream capacity often frees up within a minute.
+    let queue = candidates;
+    for (let pass = 1; pass <= 2 && !orResult && queue.length; pass++) {
+      const transientFailures = [];
+      for (const candidate of queue) {
+        if (Date.now() - startTime > budgetMs) break;
+        try {
+          orResult = await callOpenRouterAudit({ modelId: candidate, codeSnippet, isPostDeployment });
+          modelId = candidate;
+          if (orResult) break;
+        } catch (err) {
+          lastError = err;
+          if (/status (429|502|503)|fetch failed/.test(err.message)) transientFailures.push(candidate);
+          console.warn(`[!] [OpenRouter Runner] ${candidate} failed (pass ${pass}): ${err.message.slice(0, 120)}. Trying next model...`);
+        }
       }
+      queue = transientFailures;
     }
     if (!orResult) {
       if (lastError) throw lastError;

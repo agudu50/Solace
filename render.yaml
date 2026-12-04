@@ -40,7 +40,7 @@ services:
         sync: false
       # Free OpenRouter models (benchmarked); paid slots off until the account has credit
       - key: OPENROUTER_MODEL
-        value: baidu/ernie-5.5-flash-preview:free,nvidia/nemotron-3.5-super-vl:free
+        value: baidu/ernie-5.5-flash-preview:free,nvidia/nemotron-3.5-super-vl:free,google/gemma-4-31b-it:free
       - key: OPENROUTER_OPENAI_MODEL
         value: "off"
       - key: OPENROUTER_ANTHROPIC_MODEL
