@@ -2,9 +2,9 @@
   "users": {
     "GA3NOSGPV3YJKWWPG4XAVXFTD23HUZ2MXKNJ5TFWYRAFWVYDXWJH4WYT": {
       "userAddress": "GA3NOSGPV3YJKWWPG4XAVXFTD23HUZ2MXKNJ5TFWYRAFWVYDXWJH4WYT",
-      "availableCredits": 10,
+      "availableCredits": 9,
       "totalPurchased": 12,
-      "totalConsumed": 2,
+      "totalConsumed": 3,
       "lastPurchaseTimestamp": "2026-11-29T23:13:27.872Z",
       "purchases": [
         {
@@ -32,6 +32,12 @@
       ],
       "consumptions": [
         {
+          "id": "audit_credit_1796342199981_xmwis",
+          "contractHash": "2878352a683b097a99f0acb00acb96b43d5b46a9c6298e75a9537298f26daf9d",
+          "timestamp": "2026-12-03T23:56:39.981Z",
+          "remainingCredits": 9
+        },
+        {
           "id": "audit_credit_1795472358020_74uso",
           "contractHash": "893db2d4f4fb3108f4e8500274b5e421179a369742ead1a16cda1d9dddc7b6ab",
           "timestamp": "2026-11-23T22:19:18.020Z",
@@ -43,7 +49,9 @@
           "timestamp": "2026-11-16T22:04:17.725Z",
           "remainingCredits": 2
         }
-      ]
+      ],
+      "adjustments": [],
+      "failedPurchases": []
     }
   },
   "processedTxHashes": {

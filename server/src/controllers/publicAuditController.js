@@ -27,6 +27,7 @@ async function recoverPublishedAudit(digest, anchor, chainData) {
     created_at: createdAt,
     ipfs_status: null,
     ipfs_provider_cid: null,
+    ipfs_html_cid: null,
   };
 
   if (usePostgres) {
@@ -106,15 +107,35 @@ export async function getPublishedAudit(req, res) {
     // (or IPFS was configured later), try again now so the copy becomes available.
     let ipfsStatus = record.ipfs_status || null;
     let providerCid = record.ipfs_provider_cid || null;
-    if (isIpfsConfigured() && !(ipfsStatus || '').startsWith('pinned')) {
-      const pin = await pinReport({ canonicalReport, digest, name: `solace-report-${digest.slice(0, 12)}` });
-      ipfsStatus = pin.status;
-      providerCid = pin.providerCid || null;
-      await query('UPDATE published_audit_reports SET ipfs_status = $2, ipfs_provider_cid = $3 WHERE report_digest = $1', [
+    let htmlCid = record.ipfs_html_cid || null;
+    const dataPinned = (ipfsStatus || '').startsWith('pinned');
+    // Pin anything missing: the data copy if an earlier pin failed, and the readable copy
+    // for reports published before it existed.
+    if (isIpfsConfigured() && (!dataPinned || !htmlCid)) {
+      const pin = await pinReport({
+        canonicalReport,
         digest,
-        ipfsStatus.slice(0, 160),
-        providerCid,
-      ]).catch(() => {});
+        name: `solace-report-${digest.slice(0, 12)}`,
+        transactionHash: record.transaction_hash,
+        skipData: dataPinned,
+      });
+      if (!dataPinned) {
+        ipfsStatus = pin.status;
+        providerCid = pin.providerCid || null;
+      }
+      htmlCid = pin.htmlCid || htmlCid;
+      await query(
+        'UPDATE published_audit_reports SET ipfs_status = $2, ipfs_provider_cid = $3, ipfs_html_cid = $4 WHERE report_digest = $1',
+        [digest, String(ipfsStatus || '').slice(0, 160), providerCid, htmlCid]
+      ).catch(() => {});
+      if (!usePostgres) {
+        const rows = readTable('published_audit_reports');
+        const row = rows.find((r) => r.report_digest === digest);
+        if (row) {
+          Object.assign(row, { ipfs_status: ipfsStatus, ipfs_provider_cid: providerCid, ipfs_html_cid: htmlCid });
+          writeTable('published_audit_reports', rows);
+        }
+      }
     }
     const cid = cidFromDigest(digest);
 
@@ -127,6 +148,7 @@ export async function getPublishedAudit(req, res) {
         status: ipfsStatus || 'not pinned',
         url: gatewayUrl(providerCid || cid),
         providerCid,
+        readableUrl: htmlCid ? gatewayUrl(htmlCid) : null,
       },
       verification: {
         verified: true,

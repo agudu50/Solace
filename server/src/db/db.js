@@ -317,6 +317,8 @@ async function createTablesPostgres() {
     -- IPFS copy of published reports (the CID itself is derived from report_digest)
     ALTER TABLE published_audit_reports ADD COLUMN IF NOT EXISTS ipfs_status VARCHAR(160);
     ALTER TABLE published_audit_reports ADD COLUMN IF NOT EXISTS ipfs_provider_cid VARCHAR(120);
+    -- Human-readable HTML copy of the report on IPFS
+    ALTER TABLE published_audit_reports ADD COLUMN IF NOT EXISTS ipfs_html_cid VARCHAR(120);
 
     -- Terms & Conditions acceptance (own statements so an unrelated failure above can't skip them)
     ALTER TABLE users ADD COLUMN IF NOT EXISTS terms_version VARCHAR(32);

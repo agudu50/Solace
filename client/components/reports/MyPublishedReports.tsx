@@ -19,6 +19,7 @@ interface Publication {
   auditType: string;
   ipfsPinned?: boolean;
   ipfsUrl?: string;
+  ipfsReadableUrl?: string | null;
 }
 
 const riskTone = (s: number) =>
@@ -90,12 +91,13 @@ export default function MyPublishedReports() {
               </Link>
               {p.ipfsPinned && p.ipfsUrl && (
                 <a
-                  href={p.ipfsUrl}
+                  href={p.ipfsReadableUrl || p.ipfsUrl}
                   target="_blank"
                   rel="noopener noreferrer"
+                  title={p.ipfsReadableUrl ? "Readable copy stored on IPFS, independent of Solace" : "The exact data file stored on IPFS, for technical verification"}
                   className="inline-flex items-center gap-1 h-8 px-3 rounded-lg border border-slate-200 dark:border-white/10 text-xs font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-white/[0.04] transition"
                 >
-                  IPFS <ExternalLink className="w-3.5 h-3.5" />
+                  {p.ipfsReadableUrl ? 'IPFS copy' : 'Raw file'} <ExternalLink className="w-3.5 h-3.5" />
                 </a>
               )}
               {p.transactionHash && (

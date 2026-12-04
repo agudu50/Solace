@@ -234,13 +234,15 @@ async function pinPublication(record) {
       canonicalReport: record.canonical_report_json,
       digest: record.report_digest,
       name: `solace-report-${record.report_digest.slice(0, 12)}`,
+      transactionHash: record.transaction_hash,
     });
     const { query, usePostgres, readTable, writeTable } = await import('../db/db.js');
     if (usePostgres) {
-      await query('UPDATE published_audit_reports SET ipfs_status = $2, ipfs_provider_cid = $3 WHERE audit_id = $1', [
+      await query('UPDATE published_audit_reports SET ipfs_status = $2, ipfs_provider_cid = $3, ipfs_html_cid = $4 WHERE audit_id = $1', [
         record.audit_id,
         pin.status.slice(0, 160),
         pin.providerCid || null,
+        pin.htmlCid || null,
       ]);
     } else {
       const rows = readTable('published_audit_reports');
@@ -248,6 +250,7 @@ async function pinPublication(record) {
       if (row) {
         row.ipfs_status = pin.status;
         row.ipfs_provider_cid = pin.providerCid || null;
+        row.ipfs_html_cid = pin.htmlCid || null;
         writeTable('published_audit_reports', rows);
       }
     }
@@ -298,7 +301,7 @@ export async function listMyPublications(req, res) {
     if (usePostgres) {
       rows = (
         await query(
-          `SELECT p.audit_id, p.report_digest, p.transaction_hash, p.explorer_url, p.created_at, p.ipfs_status, p.ipfs_provider_cid,
+          `SELECT p.audit_id, p.report_digest, p.transaction_hash, p.explorer_url, p.created_at, p.ipfs_status, p.ipfs_provider_cid, p.ipfs_html_cid,
                   j.contract_name, j.contract_hash, j.risk_score, j.audit_type
            FROM published_audit_reports p
            JOIN ai_analysis_jobs j ON j.id = p.audit_id
@@ -328,6 +331,7 @@ export async function listMyPublications(req, res) {
         auditType: r.audit_type,
         ipfsPinned: String(r.ipfs_status || '').startsWith('pinned'),
         ipfsUrl: gatewayUrl(r.ipfs_provider_cid || cidFromDigest(r.report_digest)),
+        ipfsReadableUrl: r.ipfs_html_cid ? gatewayUrl(r.ipfs_html_cid) : null,
       })),
     });
   } catch (error) {
@@ -456,6 +460,20 @@ export async function healthCheck(req, res) {
     storageWarning: usePostgres ? undefined : 'No database connected: data is kept in local files and is lost when this server restarts. Set DATABASE_URL.',
     engine: 'Solace Dual Flash AST Multi-Model Engine',
     candidateModels: CANDIDATE_MODELS,
+    // Which AI engines are configured (model names and whether a key is present; never key values).
+    engines: (() => {
+      const has = (k) => Boolean(process.env[k] && process.env[k].trim().length > 10);
+      const list = (v, d) => (v || d).split(',').map((m) => m.trim()).filter(Boolean);
+      return {
+        gemini: { keySet: has('GEMINI_API_KEY'), models: CANDIDATE_MODELS },
+        openrouter: {
+          keySet: has('OPENROUTER_API_KEY'),
+          models: list(process.env.OPENROUTER_MODEL, 'baidu/ernie-5.5-flash-preview:free,nvidia/nemotron-3.5-super-vl:free'),
+        },
+        openaiSlot: { directKeySet: has('OPENAI_API_KEY'), viaOpenRouter: process.env.OPENROUTER_OPENAI_MODEL || 'openai/gpt-4o' },
+        anthropicSlot: { directKeySet: has('ANTHROPIC_API_KEY'), viaOpenRouter: process.env.OPENROUTER_ANTHROPIC_MODEL || 'anthropic/claude-sonnet-4.5' },
+      };
+    })(),
     contract: sorobanService.getContractInfo(),
     timestamp: new Date().toISOString(),
   });

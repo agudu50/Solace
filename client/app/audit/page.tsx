@@ -1438,27 +1438,6 @@ impl SolaceContract {
             </motion.p>
           </div>
 
-          <motion.div
-            initial={{ opacity: 0, y: 8 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.6, delay: 0.15, ease: EASE_OUT }}
-            className="flex flex-wrap items-center gap-2 shrink-0"
-          >
-            <Segmented
-              id="studio-view"
-              label="Studio view"
-              value={activeTab}
-              onChange={setActiveTab}
-              options={[
-                { value: 'STUDIO', label: <><ShieldCheck className="w-3.5 h-3.5" />Studio</> },
-                { value: 'INVARIANTS', label: <><Layers className="w-3.5 h-3.5" />Pass rate</> },
-              ]}
-            />
-            <Link href="/dashboard" className={`${btn.secondary} h-8 px-3 text-xs`}>
-              <ArrowLeft className="w-3.5 h-3.5" />
-              Dashboard
-            </Link>
-          </motion.div>
         </div>
 
         {/* No credits: bundle picker */}
@@ -1493,6 +1472,60 @@ impl SolaceContract {
           )}
         </AnimatePresence>
 
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
+            {activeTab === 'STUDIO' && (
+              <>
+                <div className="flex min-w-0 items-center gap-1.5 overflow-x-auto scrollbar-none">
+                  <span className="eyebrow mr-1 shrink-0">Load</span>
+                  <button type="button" onClick={handleLoadVault} className={`${btn.secondary} h-8 px-3 text-xs shrink-0`}>
+                    Vault protocol
+                  </button>
+                  <button type="button" onClick={handleLoadSolaceCore} className={`${btn.secondary} h-8 px-3 text-xs shrink-0`}>
+                    Solace core
+                  </button>
+                  <button type="button" onClick={() => fileInputRef.current?.click()} className={`${btn.secondary} h-8 px-3 text-xs shrink-0`}>
+                    <Upload className="w-3.5 h-3.5" />
+                    Upload
+                  </button>
+                  <input ref={fileInputRef} type="file" accept=".rs,.wasm,.txt" className="hidden" onChange={handleFileUpload} />
+                  {codeSnippet && (
+                    <button type="button" onClick={handleClear} className="h-8 px-2 text-xs text-slate-500 hover:text-slate-900 dark:hover:text-white transition-colors cursor-pointer shrink-0">
+                      Clear
+                    </button>
+                  )}
+                </div>
+                <Segmented
+                  id="deploy-mode"
+                  label="Deployment stage"
+                  value={isPostDeployment ? 'POST' : 'PRE'}
+                  onChange={(v) => setIsPostDeployment(v === 'POST')}
+                  options={[
+                    { value: 'PRE', label: 'Pre-deploy' },
+                    { value: 'POST', label: 'Post-deploy' },
+                  ]}
+                />
+              </>
+            )}
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <Segmented
+              id="studio-view"
+              label="Studio view"
+              value={activeTab}
+              onChange={setActiveTab}
+              options={[
+                { value: 'STUDIO', label: <><ShieldCheck className="w-3.5 h-3.5" />Studio</> },
+                { value: 'INVARIANTS', label: <><Layers className="w-3.5 h-3.5" />Pass rate</> },
+              ]}
+            />
+            <Link href="/dashboard" className={`${btn.secondary} h-8 px-3 text-xs`}>
+              <ArrowLeft className="w-3.5 h-3.5" />
+              Dashboard
+            </Link>
+          </div>
+        </div>
+
         <AnimatePresence mode="wait">
           {activeTab === 'STUDIO' ? (
             <motion.div
@@ -1505,39 +1538,6 @@ impl SolaceContract {
             >
               {/* ============ Editor ============ */}
               <div className="lg:col-span-7 flex flex-col gap-4">
-                {/* Toolbar */}
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-none">
-                    <span className="eyebrow mr-1 shrink-0">Load</span>
-                    <button type="button" onClick={handleLoadVault} className={`${btn.secondary} h-8 px-3 text-xs shrink-0`}>
-                      Vault protocol
-                    </button>
-                    <button type="button" onClick={handleLoadSolaceCore} className={`${btn.secondary} h-8 px-3 text-xs shrink-0`}>
-                      Solace core
-                    </button>
-                    <button type="button" onClick={() => fileInputRef.current?.click()} className={`${btn.secondary} h-8 px-3 text-xs shrink-0`}>
-                      <Upload className="w-3.5 h-3.5" />
-                      Upload
-                    </button>
-                    <input ref={fileInputRef} type="file" accept=".rs,.wasm,.txt" className="hidden" onChange={handleFileUpload} />
-                    {codeSnippet && (
-                      <button type="button" onClick={handleClear} className="h-8 px-2 text-xs text-slate-500 hover:text-slate-900 dark:hover:text-white transition-colors cursor-pointer shrink-0">
-                        Clear
-                      </button>
-                    )}
-                  </div>
-                  <Segmented
-                    id="deploy-mode"
-                    label="Deployment stage"
-                    value={isPostDeployment ? 'POST' : 'PRE'}
-                    onChange={(v) => setIsPostDeployment(v === 'POST')}
-                    options={[
-                      { value: 'PRE', label: 'Pre-deploy' },
-                      { value: 'POST', label: 'Post-deploy' },
-                    ]}
-                  />
-                </div>
-
                 {/* Editor window: settles from a tilt on load */}
                 <motion.div
                   initial={{ opacity: 0, rotateX: 14, y: 24 }}
