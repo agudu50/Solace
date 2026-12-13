@@ -16,7 +16,7 @@ const API_BASE_URL: string = process.env.NEXT_PUBLIC_API_URL || 'http://localhos
 
 // Deployed Solace Smart Contract ID on Stellar Testnet
 export const CONTRACT_ID: string =
-  process.env.NEXT_PUBLIC_SOLACE_CONTRACT_ID || 'CAC2TVMF5TZ3CH3FSORD267USQJTRKX6HFE3YBWSLMYHIDNMDV6PNPN2';
+  process.env.NEXT_PUBLIC_SOLACE_CONTRACT_ID || 'CAFCTIKQNGYL4MQII4BGLD527DDY7SYGKEHPGLKURDVCJQFT6CUEJJG3';
 
 export interface FreighterNetworkResult {
   network: string;

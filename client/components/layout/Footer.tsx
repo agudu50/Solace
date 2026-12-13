@@ -24,7 +24,7 @@ export default function Footer() {
   const router = useRouter();
   const { network, walletKey, isAdmin } = useWallet();
   const [copied, setCopied] = useState<boolean>(false);
-  const contractId = 'CAC2TVMF5TZ3CH3FSORD267USQJTRKX6HFE3YBWSLMYHIDNMDV6PNPN2';
+  const contractId = 'CAFCTIKQNGYL4MQII4BGLD527DDY7SYGKEHPGLKURDVCJQFT6CUEJJG3';
   const logoClicksRef = useRef<number[]>([]);
   const logoTimerRef = useRef<NodeJS.Timeout | null>(null);
 

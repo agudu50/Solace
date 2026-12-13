@@ -517,7 +517,7 @@ export default function ReportsSection() {
                         </div>
 
                         <a
-                          href="https://stellar.expert/explorer/testnet/contract/CAC2TVMF5TZ3CH3FSORD267USQJTRKX6HFE3YBWSLMYHIDNMDV6PNPN2"
+                          href="https://stellar.expert/explorer/testnet/contract/CAFCTIKQNGYL4MQII4BGLD527DDY7SYGKEHPGLKURDVCJQFT6CUEJJG3"
                           target="_blank"
                           rel="noopener noreferrer"
                           className="inline-flex items-center gap-1.5 text-accent hover:underline font-bold self-start sm:self-auto shrink-0"

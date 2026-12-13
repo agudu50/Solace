@@ -5,7 +5,7 @@
 **Effective Date:** October 2026  
 **Platform:** Solace — Autonomous Smart Contract Security Auditor for Stellar & Soroban  
 **Network Status:** Stellar Protocol 22 (Testnet Live, Mainnet Prepared)  
-**Smart Contract ID:** `CAC2TVMF5TZ3CH3FSORD267USQJTRKX6HFE3YBWSLMYHIDNMDV6PNPN2`  
+**Smart Contract ID:** `CAFCTIKQNGYL4MQII4BGLD527DDY7SYGKEHPGLKURDVCJQFT6CUEJJG3`  
 **Protocol Treasury:** `GABQOWDBI5MX6QYKP4JLB3PWJKVI7IXTQCNESBVSUK3SUUR2S3AEKAJX`
 
 ---
@@ -166,7 +166,7 @@ Because Solace credits **never expire**, upfront token payments cannot be recogn
 ## 8. Migration & Backward Compatibility Strategy
 
 To ensure fairness and compliance with existing users:
-1. **Preserve All Historic Records:** Existing audit records anchored under the 1.0 XLM micro-fee model remain permanently in persistent storage on Stellar (`CAC2TV...NPN2`).
+1. **Preserve All Historic Records:** Existing audit records anchored under the 1.0 XLM micro-fee model remain on the previous Stellar contract (`CAC2TV...NPN2`); new records are written to the current contract (`CAFCTI...JJG3`).
 2. **Legacy Audit Compatibility:** The `solace_core` contract preserves the legacy `record_audit` and `pay_audit_fee` endpoints to prevent breaking changes for existing SDK integrations.
 3. **No Retroactive Charges:** Users who audited contracts under the previous model will never be charged retroactively.
 4. **Idempotency Guarantee:** Historical payment transaction hashes cannot be re-submitted to claim credit bundles. Every package purchase requires a newly signed, cryptographically verified payment transaction.

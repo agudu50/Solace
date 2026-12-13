@@ -145,7 +145,7 @@ interface PublishedAudit {
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000';
 const LIVE_CONTRACT_ID =
-  process.env.NEXT_PUBLIC_SOLACE_CONTRACT_ID || 'CAC2TVMF5TZ3CH3FSORD267USQJTRKX6HFE3YBWSLMYHIDNMDV6PNPN2';
+  process.env.NEXT_PUBLIC_SOLACE_CONTRACT_ID || 'CAFCTIKQNGYL4MQII4BGLD527DDY7SYGKEHPGLKURDVCJQFT6CUEJJG3';
 
 function escapeHtml(str: string): string {
   return str
@@ -1181,7 +1181,7 @@ impl SolaceContract {
           transactionHash: data.creditConsumptionRecord?.auditId || `audit-cred-${Date.now()}`,
           status: 'CONFIRMED_PREPAID_CREDIT',
           timestamp: new Date().toISOString(),
-          explorerUrl: `https://stellar.expert/explorer/testnet/contract/CAC2TVMF5TZ3CH3FSORD267USQJTRKX6HFE3YBWSLMYHIDNMDV6PNPN2`,
+          explorerUrl: `https://stellar.expert/explorer/testnet/contract/CAFCTIKQNGYL4MQII4BGLD527DDY7SYGKEHPGLKURDVCJQFT6CUEJJG3`,
         };
         setFeeReceipt(resolvedFeeReceipt);
 

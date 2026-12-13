@@ -586,7 +586,11 @@ export async function checkAuditFeeStatusHandler(req, res) {
       return res.status(400).json({ success: false, error: 'Contract hash is required in URL.' });
     }
 
-    const status = await sorobanService.isAuditFeePaid(hash);
+    const userAddress = req.query.user;
+    if (!userAddress) {
+      return res.status(400).json({ success: false, error: 'User wallet address is required (?user=G...).' });
+    }
+    const status = await sorobanService.isAuditFeePaid(hash, userAddress);
     res.status(200).json(status);
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });

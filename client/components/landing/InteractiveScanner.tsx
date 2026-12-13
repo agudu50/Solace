@@ -588,7 +588,7 @@ function Report({ sample, copied, onCopy }: { sample: ContractSample; copied: bo
 
       <motion.dl variants={item} className="mt-5 text-xs divide-y divide-white/5 border-y border-white/5">
         <Row k="Ledger destination" v={<span className="text-slate-200">solace_core</span>} />
-        <Row k="Contract ID" v={<span className="text-slate-200">CAC2TVMF…NPN2</span>} />
+        <Row k="Contract ID" v={<span className="text-slate-200">CAFCTIKQ…JJG3</span>} />
         <Row
           k="Bytecode SHA-256"
           v={

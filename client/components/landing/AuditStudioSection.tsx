@@ -429,7 +429,7 @@ to.require_auth();`}</pre>
 
                   <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
                     <span>Stellar Contract</span>
-                    <span className="font-mono text-accent font-bold">CAC2TV...NPN2</span>
+                    <span className="font-mono text-accent font-bold">CAFCTI...JJG3</span>
                   </div>
 
                   <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
@@ -449,7 +449,7 @@ to.require_auth();`}</pre>
                       Tx: {txHash.slice(0, 16)}...
                     </span>
                     <a
-                      href="https://stellar.expert/explorer/testnet/contract/CAC2TVMF5TZ3CH3FSORD267USQJTRKX6HFE3YBWSLMYHIDNMDV6PNPN2"
+                      href="https://stellar.expert/explorer/testnet/contract/CAFCTIKQNGYL4MQII4BGLD527DDY7SYGKEHPGLKURDVCJQFT6CUEJJG3"
                       target="_blank"
                       rel="noopener noreferrer"
                       className="text-[11px] text-accent font-bold hover:underline flex items-center gap-1"

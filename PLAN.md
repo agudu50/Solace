@@ -128,7 +128,7 @@ All foundational layers have been designed, built, and verified:
 ## 📝 Recent Progress & Changelog
 
 ### 2026-10-16 / 2026-10-17
-- ✅ **Live Contract Deployment on Stellar Testnet**: Deployed `solace_core` contract (`CAC2TVMF5TZ3CH3FSORD267USQJTRKX6HFE3YBWSLMYHIDNMDV6PNPN2`).
+- ✅ **Live Contract Deployment on Stellar Testnet**: Deployed `solace_core` contract (`CAFCTIKQNGYL4MQII4BGLD527DDY7SYGKEHPGLKURDVCJQFT6CUEJJG3`).
 - ✅ **1.0 XLM On-Chain Audit Fee Protocol**: Implemented `get_audit_fee`, direct Treasury transfer (`GABQOW...KAJX`), and cryptographic memo payment verification.
 - ✅ **Freighter Wallet Active Authentication**: Integrated `signMessage` session challenge verification popup, preventing silent auto-reconnections.
 - ✅ **Unified Connect Buttons**: Synchronized Hero and Navbar connect triggers with shared loading states and instant session unlocking.

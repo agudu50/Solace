@@ -82,7 +82,7 @@ export default function ArchitectureSection() {
     }, 3200);
     return () => clearInterval(t);
   }, [live, reduce]);
-  const contractId = 'CAC2TVMF5TZ3CH3FSORD267USQJTRKX6HFE3YBWSLMYHIDNMDV6PNPN2';
+  const contractId = 'CAFCTIKQNGYL4MQII4BGLD527DDY7SYGKEHPGLKURDVCJQFT6CUEJJG3';
 
   const handleCopy = () => {
     navigator.clipboard.writeText(contractId);

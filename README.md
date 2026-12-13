@@ -78,7 +78,7 @@ Publish report ─── prepare → sign → submit▶ /api/audit/:id/publish/*
 | | |
 |---|---|
 | Network | Stellar Testnet (`https://soroban-testnet.stellar.org`, protocol 30 at time of writing) |
-| Contract ID | [`CAC2TVMF5TZ3CH3FSORD267USQJTRKX6HFE3YBWSLMYHIDNMDV6PNPN2`](https://stellar.expert/explorer/testnet/contract/CAC2TVMF5TZ3CH3FSORD267USQJTRKX6HFE3YBWSLMYHIDNMDV6PNPN2) |
+| Contract ID | [`CAFCTIKQNGYL4MQII4BGLD527DDY7SYGKEHPGLKURDVCJQFT6CUEJJG3`](https://stellar.expert/explorer/testnet/contract/CAFCTIKQNGYL4MQII4BGLD527DDY7SYGKEHPGLKURDVCJQFT6CUEJJG3) |
 | Auditor signer | [`GB3TQNXSS5YQ6MHACXCOM4VG225F3YG7PIEOIOLGQ4SUSHCBI66GN2FA`](https://stellar.expert/explorer/testnet/account/GB3TQNXSS5YQ6MHACXCOM4VG225F3YG7PIEOIOLGQ4SUSHCBI66GN2FA) |
 | Treasury | [`GABQOWDBI5MX6QYKP4JLB3PWJKVI7IXTQCNESBVSUK3SUUR2S3AEKAJX`](https://stellar.expert/explorer/testnet/account/GABQOWDBI5MX6QYKP4JLB3PWJKVI7IXTQCNESBVSUK3SUUR2S3AEKAJX) |
 
@@ -146,7 +146,7 @@ Optionally create `client/.env.local`:
 
 ```env
 NEXT_PUBLIC_API_URL=http://localhost:5000
-NEXT_PUBLIC_SOLACE_CONTRACT_ID=CAC2TVMF5TZ3CH3FSORD267USQJTRKX6HFE3YBWSLMYHIDNMDV6PNPN2
+NEXT_PUBLIC_SOLACE_CONTRACT_ID=CAFCTIKQNGYL4MQII4BGLD527DDY7SYGKEHPGLKURDVCJQFT6CUEJJG3
 ```
 
 ### 3. Run
@@ -289,10 +289,19 @@ pub struct AuditReport {
 
 | Area | Functions |
 |---|---|
-| Setup / admin | `initialize`, `set_audit_fee`, `set_treasury`, `set_fee_token` |
-| Credits | `get_package_info`, `purchase_credits`, `consume_credit`, `get_user_credits`, `has_credits`, `get_user_purchase_count`, `get_user_purchase`, `get_credit_stats` |
-| Per-audit fee (legacy) | `pay_audit_fee`, `is_fee_paid`, `get_fee_payment`, `get_audit_fee`, `get_treasury`, `get_fee_token`, `get_fee_stats` |
-| Audit records | `record_audit` (requires `auditor.require_auth()`), `get_audit` |
+| Setup (constructor, runs at deploy) | `__constructor(admin, treasury, fee_token, auditor, audit_fee)` |
+| Admin | `set_audit_fee`, `set_treasury`, `set_fee_token`, `set_auditor`, `propose_admin` / `accept_admin` (two-step transfer), `upgrade`, `get_admin`, `get_auditor` |
+| Credits | `get_package_info`, `purchase_credits`, `consume_credit`, `get_user_credits`, `has_credits`, `get_user_purchase_count`, `get_user_purchase`, `get_credit_consumption`, `get_credit_stats` |
+| Per-audit fee (legacy) | `pay_audit_fee`, `is_fee_paid(user, hash)`, `get_fee_payment(user, hash)`, `get_audit_fee`, `get_treasury`, `get_fee_token`, `get_fee_stats` |
+| Audit records | `record_audit` (only the configured auditor), `get_audit` |
+| Maintenance | `extend_ttl` (anyone can keep the instance live) |
+
+Payments are tracked per user and contract hash, so one user's payment never covers another's. Errors are returned as typed `Error` codes. Deploy with constructor arguments:
+
+```bash
+stellar contract deploy --wasm target/wasm32v1-none/release/solace_core.wasm --source <admin> --network testnet \
+  -- --admin <ADMIN> --treasury <TREASURY> --fee_token <XLM_SAC> --auditor <AUDITOR_ADDRESS> --audit_fee 10000000
+```
 
 The web app currently sells credits through a direct XLM payment to the treasury and tracks balances off-chain; the on-chain credit functions are available for a fully on-chain flow.
 

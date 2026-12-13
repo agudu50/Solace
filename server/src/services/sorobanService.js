@@ -23,7 +23,7 @@ dotenv.config();
 const RPC_URL = process.env.STELLAR_RPC_URL || 'https://soroban-testnet.stellar.org';
 const MAINNET_RPC_URL = 'https://soroban-rpc.mainnet.stellar.org';
 const NETWORK_PASSPHRASE = process.env.STELLAR_NETWORK_PASSPHRASE || Networks.TESTNET;
-const CONTRACT_ID = process.env.SOLACE_CONTRACT_ID || 'CAC2TVMF5TZ3CH3FSORD267USQJTRKX6HFE3YBWSLMYHIDNMDV6PNPN2';
+const CONTRACT_ID = process.env.SOLACE_CONTRACT_ID || 'CAFCTIKQNGYL4MQII4BGLD527DDY7SYGKEHPGLKURDVCJQFT6CUEJJG3';
 const AUDITOR_SECRET_KEY = process.env.AUDITOR_SECRET_KEY;
 const AUDITOR_ADDRESS = process.env.AUDITOR_ADDRESS;
 const TREASURY_ADDRESS = process.env.TREASURY_ADDRESS || process.env.AUDITOR_ADDRESS;
@@ -321,7 +321,11 @@ export async function getAuditFeeInfo(network = 'testnet') {
 /**
  * Checks on-chain if the audit fee has been paid for a given contract hash
  */
-export async function isAuditFeePaid(contractHash) {
+export async function isAuditFeePaid(contractHash, userAddress) {
+  // Payments are recorded per (user, contract hash): one user's payment never covers another's.
+  if (!userAddress) {
+    return { success: false, contractHash, isPaid: false, error: 'userAddress is required.' };
+  }
   try {
     const contract = new Contract(CONTRACT_ID);
     const dummyKeypair = Keypair.random();
@@ -332,7 +336,11 @@ export async function isAuditFeePaid(contractHash) {
       fee: '100',
       networkPassphrase: NETWORK_PASSPHRASE,
     })
-      .addOperation(contract.call('is_fee_paid', nativeToScVal(contractHash, { type: 'string' })))
+      .addOperation(contract.call(
+        'is_fee_paid',
+        new Address(userAddress).toScVal(),
+        nativeToScVal(contractHash, { type: 'string' }),
+      ))
       .setTimeout(30)
       .build();
 
