@@ -468,7 +468,7 @@ export async function healthCheck(req, res) {
         gemini: { keySet: has('GEMINI_API_KEY'), models: CANDIDATE_MODELS },
         openrouter: {
           keySet: has('OPENROUTER_API_KEY'),
-          models: list(process.env.OPENROUTER_MODEL, 'baidu/ernie-5.5-flash-preview:free,nvidia/nemotron-3.5-super-vl:free'),
+          models: list(process.env.OPENROUTER_MODEL, 'nvidia/nemotron-3.5-super-vl:free'),
         },
         openaiSlot: { directKeySet: has('OPENAI_API_KEY'), viaOpenRouter: process.env.OPENROUTER_OPENAI_MODEL || 'openai/gpt-4o' },
         anthropicSlot: { directKeySet: has('ANTHROPIC_API_KEY'), viaOpenRouter: process.env.OPENROUTER_ANTHROPIC_MODEL || 'anthropic/claude-sonnet-4.5' },

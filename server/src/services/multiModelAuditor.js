@@ -81,10 +81,10 @@ export function validateSmartContractCode(codeSnippet) {
   return { isSmartContract: true, reason: '' };
 }
 
-// Free models tried in order by the OpenRouter engine. ERNIE and Nemotron found every
-// planted bug in benchmarks; Gemma 4 31B is a last resort when both are rate-limited.
+// Free models tried in order by the OpenRouter engine. Nemotron found every
+// planted bug in benchmarks; Gemma 4 31B is a backup when it is rate-limited.
 const DEFAULT_OPENROUTER_MODELS =
-  'baidu/ernie-5.5-flash-preview:free,nvidia/nemotron-3.5-super-vl:free,google/gemma-4-31b-it:free';
+  'nvidia/nemotron-3.5-super-vl:free,google/gemma-4-31b-it:free';
 
 /**
  * Shared OpenRouter Chat Completions helper (OpenAI-compatible API)
@@ -443,7 +443,7 @@ async function runAnthropicAudit(codeSnippet, isPostDeployment, referenceAnalysi
 async function runOpenRouterAudit(codeSnippet, isPostDeployment) {
   const startTime = Date.now();
   // Comma-separated list, tried in order (e.g. free models first, then a fallback).
-  // Benchmarked free models that found every planted bug: ERNIE 5.5 Flash (~25 s), Nemotron 3.5 Super (~90 s).
+  // Nemotron 3.5 Super found every planted bug in benchmarks (~45-90 s).
   const candidates = (process.env.OPENROUTER_MODEL || DEFAULT_OPENROUTER_MODELS)
     .split(',')
     .map((m) => m.trim())
