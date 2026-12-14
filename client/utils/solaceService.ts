@@ -645,10 +645,15 @@ async function runCreditPurchase(
     throw new Error('User wallet address is required to purchase an audit package.');
   }
 
+  // Purchases are tied to the signed-in account, so both requests carry the session.
+  const token = typeof window !== 'undefined' ? sessionStorage.getItem('solace_auth_token') || '' : '';
+  const headers = { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) };
+
   // 1. Build unsigned transaction on backend
   const buildRes = await fetch(`${API_BASE_URL}/api/credits/build-purchase-tx`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers,
+    credentials: 'include',
     body: JSON.stringify({
       userAddress,
       packageId,
@@ -699,7 +704,8 @@ async function runCreditPurchase(
   progress.stage = 'SUBMIT';
   const submitRes = await fetch(`${API_BASE_URL}/api/credits/submit-purchase-tx`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers,
+    credentials: 'include',
     body: JSON.stringify({
       signedXdr,
       userAddress,

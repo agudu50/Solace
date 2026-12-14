@@ -43,8 +43,8 @@ router.get('/credits/balance/:address', getUserCreditsHandler);
 router.get('/credits/history/:address', getUserCreditHistoryHandler);
 router.get('/credits/stream/:address', creditStreamHandler);
 router.post('/credits/purchase-attempt', requireAuth, purchaseAttemptHandler);
-router.post('/credits/build-purchase-tx', buildPackagePurchaseTxHandler);
-router.post('/credits/submit-purchase-tx', submitPackagePurchaseTxHandler);
+router.post('/credits/build-purchase-tx', requireAuth, buildPackagePurchaseTxHandler);
+router.post('/credits/submit-purchase-tx', requireAuth, submitPackagePurchaseTxHandler);
 router.post('/credits/consume', requireAuth, consumeCreditHandler);
 
 // On-Chain Contract & Backward-Compatible Routes

@@ -558,6 +558,22 @@ export async function submitSignedPackagePurchaseTransaction({ signedXdr, userAd
   const horizonServer = new Horizon.Server(horizonUrl);
 
   const tx = TransactionBuilder.fromXDR(signedXdr, net.networkPassphrase);
+  // Credits are granted only for exactly this payment: the right amount of XLM,
+  // from the buyer's wallet, to the treasury.
+  const [payment] = tx.operations || [];
+  const paysForPackage =
+    Boolean(TREASURY_ADDRESS) &&
+    tx.source === userAddress &&
+    tx.operations?.length === 1 &&
+    payment.type === 'payment' &&
+    (!payment.source || payment.source === userAddress) &&
+    payment.destination === TREASURY_ADDRESS &&
+    payment.asset.isNative() &&
+    Number(payment.amount) === pkg.priceXLM;
+  if (!paysForPackage) {
+    throw new Error('This transaction is not the payment for the selected package.');
+  }
+
   console.log(`[+] [SorobanService] Broadcasting package purchase tx (${pkg.name} - ${pkg.priceXLM} XLM) to Stellar ${network}...`);
 
   const submitResult = await horizonServer.submitTransaction(tx);

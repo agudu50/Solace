@@ -739,6 +739,13 @@ data: ${JSON.stringify(data)}
   });
 }
 
+/** Only the account's own wallet may pay for its credits. Returns an error message, or null. */
+function payerError(req, userAddress) {
+  if (!req.user.address) return 'Add your wallet to your account before buying credits.';
+  if (userAddress !== req.user.address) return 'Credits can only be bought with the wallet on your account. Switch Freighter to that wallet.';
+  return null;
+}
+
 export async function buildPackagePurchaseTxHandler(req, res) {
   try {
     const { userAddress, packageId, network } = req.body;
@@ -748,6 +755,9 @@ export async function buildPackagePurchaseTxHandler(req, res) {
         error: 'userAddress and packageId (1, 2, or 3) are required to build purchase transaction.',
       });
     }
+
+    const denied = payerError(req, userAddress);
+    if (denied) return res.status(403).json({ success: false, error: denied });
 
     const txData = await sorobanService.buildPackagePurchaseTransaction({
       userAddress,
@@ -771,6 +781,9 @@ export async function submitPackagePurchaseTxHandler(req, res) {
       });
     }
 
+    const denied = payerError(req, userAddress);
+    if (denied) return res.status(403).json({ success: false, error: denied });
+
     const receipt = await sorobanService.submitSignedPackagePurchaseTransaction({
       signedXdr,
       userAddress,
@@ -783,7 +796,7 @@ export async function submitPackagePurchaseTxHandler(req, res) {
     // Keep a record so the user sees the failed purchase in their history and can report it.
     try {
       await recordPurchaseAttempt({
-        userAddress: req.body?.userAddress,
+        userAddress: req.user.address,
         packageId: req.body?.packageId,
         status: 'FAILED',
         stage: 'SUBMIT',

@@ -245,6 +245,14 @@ export async function loginEmailHandler(req, res) {
     const { email, password } = req.body || {};
 
     const user = await loginEmailUser(email, password);
+    // Checked only after the password, so this does not reveal which emails have accounts.
+    if (user.wallet_address) {
+      return res.status(403).json({
+        success: false,
+        error: 'This account signs in with its wallet. Choose the wallet option and confirm in Freighter.',
+        code: 'WALLET_SIGN_IN_REQUIRED',
+      });
+    }
     const userCredits = await getUserBalance(user.wallet_address || user.id);
 
     const session = await createSession(user, {
@@ -338,6 +346,11 @@ export async function linkWalletHandler(req, res) {
     }
 
     const normalized = normalizeWallet(walletAddress);
+
+    // The wallet is the sign-in key and the only payer, so a session alone cannot swap it.
+    if (req.user.address && req.user.address !== normalized) {
+      return res.status(403).json({ success: false, error: 'This account already has a wallet.' });
+    }
 
     // 1. Verify cryptographic signature of the wallet being linked
     await verifyAndConsumeChallenge({

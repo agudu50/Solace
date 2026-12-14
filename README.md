@@ -36,7 +36,7 @@ Solace reviews Rust / Soroban contract code with several independent AI models, 
 - **Pre- and post-deployment modes**, a smart-contract input check (rejects HTML, JSON, prose…), and a CLI runner (`npm run audit`).
 
 ### Accounts, credits & payments
-- **Wallet sign-in** with Freighter: the server issues a one-time challenge, the wallet signs it (SEP-53), and an HTTP-only session cookie is set. Email/password accounts are also supported and can link a wallet.
+- **Wallet sign-in** with Freighter: the server issues a one-time challenge, the wallet signs it (SEP-53), and an HTTP-only session cookie is set. Email/password accounts are also supported; they must confirm a wallet before using the app, and from then on sign in with that wallet. Credits can only be bought with the account's own wallet, and the server checks the payment's sender, recipient and amount before granting them.
 - **Prepaid credit bundles** paid in XLM from the user's wallet: Starter 3 / 30 XLM, Growth 6 / 60 XLM, Professional 9 / 90 XLM. One credit = one audit; re-auditing the same code hash is free; credits never expire.
 - **Live balance.** Purchases, audits and admin grants are pushed to every open tab over Server-Sent Events, with a toast when an admin adds credits.
 - **Credit history** (`/credits`): balance-over-time chart, credit flow, monthly ledger with running balance, CSV export, and a detail panel per transaction. Failed and cancelled purchases are recorded too and can be reported to admins in one click.
@@ -250,7 +250,7 @@ Base URL `http://localhost:5000`. "Auth" means a signed-in session (cookie or `A
 | `GET /api/credits/packages` | – | Bundle definitions |
 | `GET /api/credits/balance/:address` · `GET /api/credits/history/:address` | – | Balance; purchases, audits, admin adjustments, failed purchases |
 | `GET /api/credits/stream/:address` | – | SSE: `balance` events and content-free `notify` pings |
-| `POST /api/credits/build-purchase-tx` · `POST /api/credits/submit-purchase-tx` | – | Build / submit an XLM bundle payment |
+| `POST /api/credits/build-purchase-tx` · `POST /api/credits/submit-purchase-tx` | Auth | Build / submit an XLM bundle payment |
 | `POST /api/credits/purchase-attempt` | Auth | Record a failed or cancelled purchase |
 
 ### Support & notifications

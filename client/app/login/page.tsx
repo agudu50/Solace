@@ -69,7 +69,12 @@ function LoginContent() {
         router.push(redirectTarget);
       }, 800);
     } catch (err: any) {
-      toast.error(err, 'Invalid email or password.');
+      if (/signs in with its wallet/i.test((err as any)?.message || '')) {
+        switchTab('wallet');
+        toast.show({ tone: 'info', title: 'Use your wallet', message: (err as any).message });
+      } else {
+        toast.error(err, 'Invalid email or password.');
+      }
     } finally {
       setLoading(false);
     }
