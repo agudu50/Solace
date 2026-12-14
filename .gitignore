@@ -16,6 +16,9 @@ out/
 contracts/target/
 target/
 
+# Local runtime data (contains user records)
+server/data/
+
 # OS files
 Thumbs.db
 .DS_Store
