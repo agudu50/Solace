@@ -22,6 +22,8 @@ export async function createSession(user, metadata = {}) {
     authProvider: user.auth_provider || 'wallet',
     role: user.role,
     status: user.status,
+    // Set only when the wallet signed the admin challenge for this session.
+    ...(metadata.adminVerified && { adminVerifiedAt: Date.now() }),
   };
 
   const token = jwt.sign(payload, JWT_SECRET, {
@@ -103,6 +105,7 @@ export async function verifySession(token) {
         authProvider: sessionRow.user_provider || 'wallet',
         role: sessionRow.current_role,
         status: sessionRow.user_status,
+        adminVerifiedAt: decoded.adminVerifiedAt || null,
       };
     }
 
@@ -125,10 +128,26 @@ export async function verifySession(token) {
       authProvider: user.auth_provider || 'wallet',
       role: user.role,
       status: user.status,
+      adminVerifiedAt: decoded.adminVerifiedAt || null,
     };
   } catch (err) {
     return null;
   }
+}
+
+/**
+ * Revoke every session a user holds (e.g. after their admin wallet changes)
+ */
+export async function revokeUserSessions(userId) {
+  if (usePostgres) {
+    await query('UPDATE sessions SET revoked = true WHERE user_id = $1', [userId]);
+    return;
+  }
+  const sessions = readTable('sessions');
+  for (const session of sessions) {
+    if (session.user_id === userId) session.revoked = true;
+  }
+  writeTable('sessions', sessions);
 }
 
 /**

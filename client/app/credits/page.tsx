@@ -694,7 +694,7 @@ export default function CreditHistoryPage() {
             <h1 className="mt-3 text-[28px] sm:text-[32px] font-semibold tracking-tight text-slate-900 dark:text-white">Credits</h1>
             <p className="mt-1 text-sm text-slate-500 max-w-md">Your balance, where it came from, and every credit you&apos;ve spent.</p>
           </div>
-          <div className="flex items-center gap-2">
+          <div data-tour="credit-actions" className="flex items-center gap-2">
             <button
               type="button"
               onClick={() => downloadCsv(visible)}

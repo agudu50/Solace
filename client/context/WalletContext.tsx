@@ -1,7 +1,7 @@
 'use client';
 
 import React, { createContext, useContext, useState, useEffect, ReactNode, useCallback } from 'react';
-import { useRouter } from 'next/navigation';
+import { useRouter, usePathname } from 'next/navigation';
 import {
   connectWallet as freighterConnect,
   detectWalletNetwork,
@@ -59,6 +59,8 @@ const WalletContext = createContext<WalletContextType | undefined>(undefined);
 const ENTRY_PATHS = new Set(['/', '/login', '/signup', '/forgot-password']);
 const SESSION_IDLE_TIMEOUT_MS = 30 * 60 * 1000;
 const SESSION_ACTIVITY_KEY = 'solace_session_last_activity';
+// Signing out reloads the page, so the message to show afterwards is parked here.
+const SIGNED_OUT_KEY = 'solace_signed_out_notice';
 
 function recordSessionActivity() {
   try {
@@ -124,6 +126,39 @@ export function WalletProvider({
   // Only super admins may use the admin console; the plain 'admin' role grants nothing.
   const isAdmin = Boolean(user && user.role === 'super_admin');
   const toast = useToast();
+
+  const announceSignIn = (signedIn: AuthUser) => {
+    const who = signedIn.name || (signedIn.address ? `${signedIn.address.slice(0, 5)}…${signedIn.address.slice(-4)}` : signedIn.email);
+    toast.success('Signed in', who ? `Welcome, ${who}.` : undefined);
+  };
+
+  useEffect(() => {
+    try {
+      const reason = sessionStorage.getItem(SIGNED_OUT_KEY);
+      if (!reason) return;
+      sessionStorage.removeItem(SIGNED_OUT_KEY);
+      // Red (the error style, without its "Report problem" button) so leaving stands out from signing in.
+      toast.show({
+        tone: 'error',
+        title: 'Signed out',
+        message: reason === 'idle' ? 'You were signed out after 30 minutes without activity.' : 'You have been signed out.',
+        duration: 4000,
+      });
+    } catch (_) {}
+  }, [toast]);
+
+  // While a visitor is on an entry page, get the dashboard ready in the background so
+  // it opens straight after they sign. router.prefetch does nothing under `next dev`,
+  // so there a plain request makes the dev server compile the page ahead of time.
+  const pathname = usePathname();
+  useEffect(() => {
+    if (!ENTRY_PATHS.has(pathname)) return;
+    const timer = setTimeout(() => {
+      if (process.env.NODE_ENV === 'development') fetch('/dashboard').catch(() => {});
+      else router.prefetch('/dashboard');
+    }, 1500); // after the entry page itself has loaded
+    return () => clearTimeout(timer);
+  }, [pathname, router]);
 
   // Live credit balance: the server pushes every change (admin grant, purchase,
   // audit) over Server-Sent Events. We update the user object (navbar badge) and
@@ -383,6 +418,7 @@ export function WalletProvider({
         );
       }
 
+      announceSignIn(authUser);
       return authUser;
     } catch (err: any) {
       // On ANY cancellation or failure: strictly wipe state and DO NOT allow system access
@@ -448,11 +484,14 @@ export function WalletProvider({
       startSessionActivity();
       setNetworkMismatch(false);
       setShowNetworkModal(false);
+      announceSignIn(authUser);
 
       if (typeof window !== 'undefined') {
         // Send users who connect from an entry page (landing, login, signup) to their dashboard
         // first, then notify listeners. Connecting from inside the app (e.g. /audit) keeps them in place.
         if (fromEntryPage && ENTRY_PATHS.has(window.location.pathname)) {
+          // Show progress right away: the wallet popup has closed but the page hasn't changed yet.
+          window.dispatchEvent(new Event('solace:navigate'));
           router.push('/dashboard');
         }
         window.dispatchEvent(
@@ -532,6 +571,7 @@ export function WalletProvider({
         setWalletKeyState(res.user.address);
         syncWalletToStorageAndCookies(res.user.address);
       }
+      announceSignIn(res.user);
       return res.user;
     } finally {
       setConnecting(false);
@@ -545,6 +585,7 @@ export function WalletProvider({
       clearSignedOutFlag();
       setUser(res.user);
       startSessionActivity();
+      announceSignIn(res.user);
       return res.user;
     } finally {
       setConnecting(false);
@@ -564,6 +605,8 @@ export function WalletProvider({
   };
 
   const disconnect = useCallback(() => {
+    // Immediate feedback: the reload below takes a moment, and "Signed out" shows after it.
+    toast.show({ tone: 'error', title: 'Signing out…' });
     setWalletKeyState('');
     setUser(null);
     setNetworkMismatch(false);
@@ -571,6 +614,8 @@ export function WalletProvider({
     logoutUserSession();
     if (typeof window !== 'undefined') {
       try {
+        // The idle timer records its own reason first; keep it.
+        if (!sessionStorage.getItem(SIGNED_OUT_KEY)) sessionStorage.setItem(SIGNED_OUT_KEY, 'manual');
         localStorage.removeItem('solace_connected_wallet');
         sessionStorage.removeItem('solace_auth_token');
         sessionStorage.removeItem('solace_user_role');
@@ -583,7 +628,7 @@ export function WalletProvider({
       window.dispatchEvent(new CustomEvent('solace-wallet-updated', { detail: { walletKey: '', user: null } }));
       window.location.href = '/';
     }
-  }, []);
+  }, [toast]);
 
   useEffect(() => {
     if (!user || typeof window === 'undefined') return;
@@ -608,6 +653,9 @@ export function WalletProvider({
         lastActivityAt = sharedActivityAt;
       }
       if (Date.now() - lastActivityAt >= SESSION_IDLE_TIMEOUT_MS) {
+        try {
+          sessionStorage.setItem(SIGNED_OUT_KEY, 'idle');
+        } catch (_) {}
         disconnect();
       }
     };

@@ -140,6 +140,7 @@ export async function verifyChallengeHandler(req, res) {
     const metadata = {
       ip: req.ip || req.headers['x-forwarded-for'] || req.socket.remoteAddress,
       userAgent: req.headers['user-agent'],
+      adminVerified: verification.action === 'solace-admin-login',
     };
 
     const [session] = await Promise.all([
@@ -158,7 +159,7 @@ export async function verifyChallengeHandler(req, res) {
       // The server-side session itself still expires after 24 hours.
     });
 
-    const userCredits = getUserBalance(normalized);
+    const userCredits = await getUserBalance(normalized);
 
     res.json({
       success: true,
@@ -196,7 +197,7 @@ export async function registerEmailHandler(req, res) {
     const { name, email, password } = req.body || {};
 
     const user = await createEmailUser({ name, email, password });
-    const userCredits = getUserBalance(user.wallet_address || user.id);
+    const userCredits = await getUserBalance(user.wallet_address || user.id);
 
     const session = await createSession(user, {
       ip: req.ip || req.headers['x-forwarded-for'],
@@ -244,7 +245,7 @@ export async function loginEmailHandler(req, res) {
     const { email, password } = req.body || {};
 
     const user = await loginEmailUser(email, password);
-    const userCredits = getUserBalance(user.wallet_address || user.id);
+    const userCredits = await getUserBalance(user.wallet_address || user.id);
 
     const session = await createSession(user, {
       ip: req.ip || req.headers['x-forwarded-for'],
@@ -330,6 +331,12 @@ export async function linkWalletHandler(req, res) {
       });
     }
 
+    // Linking would move the admin role with only one signature; admins use
+    // /api/admin/wallet, which also requires the current wallet to sign.
+    if (req.user.role === 'super_admin') {
+      return res.status(403).json({ success: false, error: 'Change an administrator wallet from the admin console (Security tab).' });
+    }
+
     const normalized = normalizeWallet(walletAddress);
 
     // 1. Verify cryptographic signature of the wallet being linked
@@ -401,7 +408,7 @@ export async function getMeHandler(req, res) {
     }
 
     const creditKey = user.wallet_address || user.id;
-    const userCredits = getUserBalance(creditKey);
+    const userCredits = await getUserBalance(creditKey);
 
     res.json({
       success: true,
@@ -413,6 +420,7 @@ export async function getMeHandler(req, res) {
         authProvider: user.auth_provider || 'wallet',
         role: user.role,
         status: user.status,
+        adminVerifiedAt: req.user.adminVerifiedAt || null,
         createdAt: user.created_at,
         lastLoginAt: user.last_login_at,
         availableCredits: userCredits.availableCredits,
@@ -580,7 +588,7 @@ export async function walletLoginHandler(req, res) {
       // The server-side session itself still expires after 24 hours.
     });
 
-    const userCredits = getUserBalance(normalized);
+    const userCredits = await getUserBalance(normalized);
 
     res.json({
       success: true,

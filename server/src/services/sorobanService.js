@@ -567,7 +567,7 @@ export async function submitSignedPackagePurchaseTransaction({ signedXdr, userAd
   console.log(`[✓] [SorobanService] Package purchase confirmed on-chain! Tx: ${txHash}`);
 
   // Credit accounting grant
-  const updatedBalance = recordPackagePurchase({
+  const updatedBalance = await recordPackagePurchase({
     userAddress,
     packageId: pkg.id,
     txHash,

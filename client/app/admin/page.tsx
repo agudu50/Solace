@@ -29,6 +29,10 @@ import { useWallet } from '../../context/WalletContext';
 import { useToast } from '../../context/ToastContext';
 import {
   adjustCreditsAdmin,
+  authenticateWalletSession,
+  confirmAdminWalletChange,
+  prepareAdminWalletChange,
+  signAuthChallengeWithWallet,
   fetchAdminAudits,
   fetchAdminLogs,
   fetchAdminPurchases,
@@ -54,10 +58,14 @@ import { Orb, Segmented } from '../../components/audit/StudioParts';
 import { CountUp, EASE_OUT } from '../../components/landing/motion';
 import { btn } from '../../components/landing/primitives';
 
-type Tab = 'overview' | 'issues' | 'users' | 'credits' | 'audits' | 'logs';
+type Tab = 'overview' | 'issues' | 'users' | 'credits' | 'audits' | 'logs' | 'security';
 
 const LIVE_MS = 10_000;
 const ISSUES_MS = 30_000;
+// Must match ADMIN_VERIFY_TTL_MS on the server.
+const ADMIN_VERIFY_MS = 30 * 60_000;
+// Opening the console accepts a signature this recent (e.g. from the admin sign-in page).
+const JUST_SIGNED_MS = 60_000;
 const STELLAR_KEY = /^G[A-Z0-9]{55}$/;
 
 /* ------------------------------------------------------------------ */
@@ -245,6 +253,9 @@ export default function AdminConsolePage() {
   const [loading, setLoading] = useState(true);
   const [authorized, setAuthorized] = useState(false);
   const [me, setMe] = useState<AuthUser | null>(null);
+  const [needsConfirm, setNeedsConfirm] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  const enteredRef = useRef(false);
   const [tab, setTab] = useState<Tab>('overview');
 
   const [stats, setStats] = useState<any>(null);
@@ -273,6 +284,13 @@ export default function AdminConsolePage() {
       }
       setMe(sessionUser);
       setAuthorized(true);
+      const age = Date.now() - (sessionUser.adminVerifiedAt || 0);
+      if (age > (enteredRef.current ? ADMIN_VERIFY_MS : JUST_SIGNED_MS)) {
+        setNeedsConfirm(true);
+        return;
+      }
+      enteredRef.current = true;
+      setNeedsConfirm(false);
       const [s, u, a, p, l, i, pr, m] = await Promise.all([
         fetchAdminStats().catch(() => null),
         fetchAdminUsers().catch(() => []),
@@ -305,9 +323,29 @@ export default function AdminConsolePage() {
     loadAll();
   }, [loadAll]);
 
+  const confirmWithWallet = async () => {
+    if (!me?.address) return;
+    setConfirming(true);
+    try {
+      await authenticateWalletSession(me.address, 'solace-admin-login');
+      await loadAll();
+    } catch (err) {
+      toast.error(err, 'Wallet confirmation failed.');
+    } finally {
+      setConfirming(false);
+    }
+  };
+
+  // Lock the console again when the confirmation lapses
+  useEffect(() => {
+    if (needsConfirm || !me?.adminVerifiedAt) return;
+    const lock = setTimeout(() => setNeedsConfirm(true), Math.max(0, me.adminVerifiedAt + ADMIN_VERIFY_MS - Date.now()));
+    return () => clearTimeout(lock);
+  }, [needsConfirm, me?.adminVerifiedAt]);
+
   // Live polling (paused while the tab is hidden)
   useEffect(() => {
-    if (!authorized) return;
+    if (!authorized || needsConfirm) return;
     const live = setInterval(async () => {
       if (document.visibilityState !== 'visible') return;
       const [pr, m] = await Promise.all([fetchAdminPresence().catch(() => null), fetchAdminMetrics().catch(() => null)]);
@@ -326,7 +364,7 @@ export default function AdminConsolePage() {
       clearInterval(slow);
       clearInterval(clock);
     };
-  }, [authorized]);
+  }, [authorized, needsConfirm]);
 
   const openIssues = issues.filter((i) => i.status === 'open').length;
   const inProgress = issues.filter((i) => i.status === 'in_progress').length;
@@ -378,6 +416,33 @@ export default function AdminConsolePage() {
     );
   }
 
+  if (needsConfirm) {
+    return (
+      <div className="min-h-[calc(100vh-65px)] grid place-items-center p-6 bg-[#f2f2f0] dark:bg-[#0b0b0b] text-center">
+        <div className="w-full max-w-md rounded-[18px] border border-slate-200 dark:border-white/10 bg-white dark:bg-[#141414] p-8">
+          <span className="mx-auto grid place-items-center w-11 h-11 rounded-xl bg-accent/10 text-accent">
+            <ShieldCheck className="w-5 h-5" />
+          </span>
+          <h1 className="mt-5 text-xl font-medium tracking-tight text-slate-900 dark:text-white">Confirm it&apos;s you</h1>
+          <p className="mt-2 text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
+            {me?.address
+              ? `Sign with your admin wallet ${short(me.address)} to open the console. Signing is free and sends no transaction.`
+              : 'This account has no wallet, so it cannot open the admin console.'}
+          </p>
+          <div className="mt-6 flex flex-col gap-2">
+            <button type="button" onClick={confirmWithWallet} disabled={confirming || !me?.address} className={btn.primary}>
+              <ShieldCheck className="w-4 h-4" />
+              {confirming ? 'Waiting for wallet…' : 'Confirm with wallet'}
+            </button>
+            <Link href="/" className={btn.secondary}>
+              Return to Solace
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   /* -------------------------- render -------------------------- */
 
   const TABS: { value: Tab; label: React.ReactNode }[] = [
@@ -396,6 +461,7 @@ export default function AdminConsolePage() {
     { value: 'credits', label: <><Coins className="w-3.5 h-3.5" />Credits</> },
     { value: 'audits', label: <><FileCode className="w-3.5 h-3.5" />Audits</> },
     { value: 'logs', label: <><ScrollText className="w-3.5 h-3.5" />Activity log</> },
+    { value: 'security', label: <><Lock className="w-3.5 h-3.5" />Security</> },
   ];
 
   return (
@@ -475,6 +541,7 @@ export default function AdminConsolePage() {
             )}
             {tab === 'audits' && <AuditsTab audits={audits} />}
             {tab === 'logs' && <LogsTab logs={logs} />}
+            {tab === 'security' && <SecurityTab meAddress={me?.address || undefined} onMoved={disconnect} />}
           </motion.div>
         </AnimatePresence>
       </main>
@@ -1445,6 +1512,115 @@ function LogsTab({ logs }: { logs: any[] }) {
             );
           })}
         </ul>
+      </Tile>
+    </Tray>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Security: move admin access to a new wallet                         */
+/* ------------------------------------------------------------------ */
+
+function SecurityTab({ meAddress, onMoved }: { meAddress?: string; onMoved: () => void }) {
+  const toast = useToast();
+  const [newAddress, setNewAddress] = useState('');
+  const [busy, setBusy] = useState(false);
+  // Filled once the current wallet has signed; the new wallet signs next.
+  const [signed, setSigned] = useState<{
+    current: { challengeId: string; signature: string };
+    next: { challengeId: string; message: string };
+  } | null>(null);
+
+  const target = newAddress.trim().toUpperCase();
+  const valid = STELLAR_KEY.test(target) && target !== meAddress;
+
+  const signWithCurrent = async () => {
+    if (!meAddress) return;
+    setBusy(true);
+    try {
+      const { current, next } = await prepareAdminWalletChange(target);
+      const signature = await signAuthChallengeWithWallet(current.message, meAddress, current.challengeId);
+      setSigned({ current: { challengeId: current.challengeId, signature }, next });
+    } catch (err) {
+      toast.error(err, 'Could not sign with your current wallet.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const signWithNew = async () => {
+    if (!signed) return;
+    setBusy(true);
+    try {
+      const signature = await signAuthChallengeWithWallet(signed.next.message, target, signed.next.challengeId);
+      await confirmAdminWalletChange({
+        newAddress: target,
+        current: signed.current,
+        next: { challengeId: signed.next.challengeId, signature },
+      });
+      toast.success('Admin access moved. Sign in again with the new wallet.');
+      onMoved();
+      window.location.assign('/admin/login');
+    } catch (err) {
+      // Challenges are single-use, so a failed attempt starts over.
+      setSigned(null);
+      toast.error(err, 'Could not change the admin wallet.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Tray>
+      <Tile>
+        <div className="max-w-xl space-y-4 p-4 sm:p-5">
+          <div>
+            <h2 className="text-[15px] font-medium tracking-tight text-slate-900 dark:text-white">Change admin wallet</h2>
+            <p className="mt-1 text-sm text-slate-500 leading-relaxed">
+              Move your administrator access to a new wallet. The old wallet loses admin access and is signed out
+              everywhere. You need to sign with both wallets, so have both in Freighter.
+            </p>
+          </div>
+
+          <div>
+            <p className="text-xs text-slate-500">Current wallet</p>
+            <p className="mt-1 font-mono text-xs break-all text-slate-700 dark:text-slate-300">{meAddress || 'No wallet on this account'}</p>
+          </div>
+
+          <label className="block">
+            <span className="text-xs text-slate-500">New wallet address</span>
+            <input
+              value={newAddress}
+              onChange={(e) => {
+                setNewAddress(e.target.value);
+                setSigned(null);
+              }}
+              placeholder="G..."
+              spellCheck={false}
+              className={`${input} mt-1 font-mono`}
+            />
+          </label>
+
+          {signed ? (
+            <div className="space-y-2">
+              <p className="text-sm text-slate-600 dark:text-slate-400">
+                Now switch Freighter to the new account ({short(target)}), then continue.
+              </p>
+              <div className="flex flex-wrap gap-2">
+                <button type="button" onClick={signWithNew} disabled={busy} className={`${btn.primary} h-10`}>
+                  Sign with new wallet and transfer
+                </button>
+                <button type="button" onClick={() => setSigned(null)} disabled={busy} className={`${btn.secondary} h-10`}>
+                  Cancel
+                </button>
+              </div>
+            </div>
+          ) : (
+            <button type="button" onClick={signWithCurrent} disabled={busy || !valid || !meAddress} className={`${btn.primary} h-10`}>
+              Sign with current wallet
+            </button>
+          )}
+        </div>
       </Tile>
     </Tray>
   );

@@ -13,6 +13,7 @@ import {
   getPresenceHandler,
   getMetricsHandler,
 } from '../controllers/adminController.js';
+import { prepareAdminWalletHandler, confirmAdminWalletHandler } from '../controllers/adminWalletController.js';
 import { requireAdmin, requireSuperAdmin } from '../middleware/authMiddleware.js';
 
 const router = Router();
@@ -27,6 +28,10 @@ router.get('/stats', getStatsHandler);
 router.get('/users', getUsersHandler);
 router.post('/users/:address/status', updateUserStatusHandler);
 router.post('/users/:address/role', updateUserRoleHandler);
+
+// Move the signed-in administrator's access to a new wallet
+router.post('/wallet/prepare', prepareAdminWalletHandler);
+router.post('/wallet/confirm', confirmAdminWalletHandler);
 
 // Platform Audits & Findings
 router.get('/audits', getAuditsHandler);

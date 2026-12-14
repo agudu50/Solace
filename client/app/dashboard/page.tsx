@@ -1017,7 +1017,7 @@ export default function DashboardPage() {
 
         {/* Lists */}
         <Tray index={3}>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-1.5">
+          <div data-tour="activity" className="grid grid-cols-1 md:grid-cols-3 gap-1.5">
             <Tile className="flex flex-col">
               <TileHeader title="Recent audits" action={<ViewAll href="/reports" />} />
               <div className="pt-2 max-h-[380px] overflow-y-auto modern-code-scrollbar pr-1">

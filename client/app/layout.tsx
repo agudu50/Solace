@@ -11,6 +11,7 @@ import { ToastProvider } from '../context/ToastContext';
 import NavProgress from '../components/layout/NavProgress';
 import PresenceBeacon from '../components/layout/PresenceBeacon';
 import TermsGate from '../components/auth/TermsGate';
+import PageTour from '../components/layout/PageTour';
 import CookieConsent from '../components/layout/CookieConsent';
 const ReportIssueDialog = dynamic(() => import('../components/layout/ReportIssueDialog'), { ssr: false });
 
@@ -91,6 +92,7 @@ export default function RootLayout({
             <CookieConsent />
             <Navbar />
             <div className="flex-grow w-full max-w-full overflow-x-hidden">
+              <PageTour />
               {children}
             </div>
             <SidebarDock />

@@ -53,6 +53,7 @@ export async function authenticate(req, res, next) {
       role: user.role,
       status: user.status,
       sessionId: sessionData.sessionId,
+      adminVerifiedAt: sessionData.adminVerifiedAt,
     };
     next();
   } catch (err) {
@@ -77,6 +78,20 @@ export async function requireAuth(req, res, next) {
   });
 }
 
+// How long one wallet confirmation keeps the admin console open.
+export const ADMIN_VERIFY_TTL_MS = 30 * 60 * 1000;
+
+/** Refuses the request unless the wallet recently signed the admin challenge. */
+function hasAdminVerification(req, res) {
+  if (req.user.adminVerifiedAt && Date.now() - req.user.adminVerifiedAt < ADMIN_VERIFY_TTL_MS) return true;
+  res.status(403).json({
+    success: false,
+    error: 'Confirm with your administrator wallet to continue.',
+    code: 'ADMIN_VERIFICATION_REQUIRED',
+  });
+  return false;
+}
+
 /**
  * Administrator authorization: only the super_admin role may use the admin console.
  * The plain 'admin' role grants nothing.
@@ -99,7 +114,7 @@ export async function requireAdmin(req, res, next) {
       });
     }
 
-    next();
+    if (hasAdminVerification(req, res)) next();
   });
 }
 
@@ -124,6 +139,6 @@ export async function requireSuperAdmin(req, res, next) {
       });
     }
 
-    next();
+    if (hasAdminVerification(req, res)) next();
   });
 }

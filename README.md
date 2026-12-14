@@ -49,10 +49,10 @@ Solace reviews Rust / Soroban contract code with several independent AI models, 
 - **Report a problem** from anywhere (bug, payment, audit result, account). Each report gets a unique ticket ID (e.g. `SOL-7K2QXP`) and an optional email for updates.
 - **Notifications:** a navbar bell shows status changes on your reports in real time; resolved reports are also emailed (when SMTP is configured). Users follow their reports at `/support`.
 - **Terms & Conditions** (`/terms`) that every signed-in user must accept, versioned so changes require re-acceptance.
+- **Page tips:** new users get a short tour of each main page that highlights one control at a time, with Next and Skip; a Page tips button replays it.
 - **Cookie consent** with Essential / Preferences / Analytics categories that are actually enforced, plus a policy page at `/cookies`.
 
-### Admin console (`/admin`)
-Administrators get: platform stats, user management (suspend, promote/demote), credit grants and deductions with a required reason, purchases, audits, an issues queue (search by ticket, start work, resolve with a note that is sent to the reporter), an immutable audit log, live presence and server metrics. Non-admins never see the admin entry points.
+
 
 ---
 
@@ -72,7 +72,7 @@ Publish report ─── prepare → sign → submit▶ /api/audit/:id/publish/*
                    (user pays fee)          (auditor co-signs auth, verifies tx)        record_audit(digest, …)
 ```
 
-**Storage.** The server uses Neon PostgreSQL when `DATABASE_URL` is set and falls back to JSON files in `server/data/db/` otherwise. Credit balances live in `server/data/credits.json`. Your audit history is also cached in the browser (localStorage) so reports survive a refresh.
+**Storage.** The server uses Neon PostgreSQL when `DATABASE_URL` is set and falls back to JSON files in `server/data/db/` otherwise. Credit balances are stored in the database too (table `credit_accounts`, imported once from `server/data/credits.json`); the file is used only without `DATABASE_URL`. Your audit history is also cached in the browser (localStorage) so reports survive a refresh.
 
 ---
 
@@ -239,7 +239,7 @@ Base URL `http://localhost:5000`. "Auth" means a signed-in session (cookie or `A
 ### Audits & publishing
 | Method & path | Auth | Description |
 |---|---|---|
-| `POST /api/audit` | optional | Run a multi-model audit (uses 1 credit) |
+| `POST /api/audit` | Auth | Run a multi-model audit (uses 1 credit) |
 | `POST /api/audit/:auditId/publish/prepare` | Auth (owner) | Build the publish transaction; returns XDR and the fee the wallet will pay |
 | `POST /api/audit/:auditId/publish/submit` | Auth (owner) | Submit the wallet-signed transaction `{ signedXdr }` |
 | `GET /api/public/audits/:digest` | – | Public published report, verified against its digest |
@@ -269,7 +269,7 @@ Base URL `http://localhost:5000`. "Auth" means a signed-in session (cookie or `A
 | `POST /api/contract/record` | **Admin** | Platform-paid direct record (users publish via the endpoints above) |
 
 ### Admin `/api/admin` (admin role required)
-`GET /stats` · `GET /users` · `POST /users/:address/status` · `POST /users/:address/role` · `GET /audits` · `GET /purchases` · `POST /credits/adjust` · `GET /logs` · `GET /issues` · `PATCH /issues/:id` · `GET /presence` · `GET /metrics`
+`GET /stats` · `GET /users` · `POST /users/:address/status` · `POST /users/:address/role` · `GET /audits` · `GET /purchases` · `POST /credits/adjust` · `POST /wallet/prepare` · `POST /wallet/confirm` · `GET /logs` · `GET /issues` · `PATCH /issues/:id` · `GET /presence` · `GET /metrics`
 
 ### Misc
 `GET /api/health` · `POST /api/presence` (analytics heartbeat, only sent with consent) · `GET /api/community-stats`

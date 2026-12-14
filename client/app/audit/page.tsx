@@ -33,6 +33,7 @@ import {
 } from 'lucide-react';
 import { SAMPLE_SOROBAN_CONTRACT } from '../../lib/constants';
 import { useWallet } from '../../context/WalletContext';
+import { useToast } from '../../context/ToastContext';
 import {
   signAndPayAuditFee,
   fetchUserCreditBalance,
@@ -293,6 +294,7 @@ function FormattedRecommendation({ text, index }: { text: string; index: number 
 export default function AuditStudioPage() {
   const router = useRouter();
   const { walletKey, user, connect, refreshUser, sessionLoading } = useWallet();
+  const toast = useToast();
   const [activeTab, setActiveTab] = useState<'STUDIO' | 'INVARIANTS'>('STUDIO');
 
   const isAuth = Boolean(walletKey || user);
@@ -1113,18 +1115,8 @@ impl SolaceContract {
         } catch (_) {}
       }
 
-      if (!currentBalance || currentBalance.availableCredits <= 0) {
-        setError(
-          'Your account does not have enough AI analysis credits to run this audit (>= 10 XML required). Purchase a credit package below to unlock instant AST analysis.'
-        );
-        setShowPricingModal(true);
-        setLoading(false);
-        setAuditStep('');
-        return;
-      }
-
       // 3. Deduct 10 XML credits (1 audit) & execute Solace Dual Flash AST AI analysis
-      setAuditStep(`Deducting 10 XML credits (${currentBalance.availableCredits} audits available)...`);
+      setAuditStep(`Running analysis (${currentBalance?.availableCredits ?? 0} audit credits available)...`);
       const token =
         typeof window !== 'undefined'
           ? sessionStorage.getItem('solace_auth_token') || localStorage.getItem('solace_auth_token')
@@ -1166,10 +1158,9 @@ impl SolaceContract {
 
         if (data.creditBalance) {
           setUserCredits(data.creditBalance);
-        } else {
-          setUserCredits((prev) =>
-            prev ? { ...prev, availableCredits: Math.max(0, prev.availableCredits - 1), totalConsumed: prev.totalConsumed + 1 } : null
-          );
+          const left = data.creditBalance.availableCredits;
+          if (data.creditConsumed) toast.success('1 audit credit used', `${left} left.`);
+          else toast.info('No credit used', `You already paid for this exact code. ${left} left.`);
         }
 
         const resolvedFeeReceipt = {
@@ -1739,6 +1730,7 @@ impl SolaceContract {
 
                   <button
                     type="button"
+                    data-tour="run-audit"
                     onClick={handleAudit}
                     disabled={loading || !codeSnippet.trim()}
                     className={`${btn.primary} relative overflow-hidden min-w-[220px]`}

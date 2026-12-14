@@ -785,6 +785,8 @@ export interface AuthUser {
   authProvider?: 'email' | 'wallet' | 'hybrid';
   role: 'user' | 'admin' | 'super_admin';
   status: 'active' | 'suspended' | 'revoked';
+  /** When the wallet last confirmed admin access (ms), or null. */
+  adminVerifiedAt?: number | null;
   createdAt: string;
   lastLoginAt?: string;
   availableCredits: number;
@@ -1230,6 +1232,47 @@ export async function updateUserRoleAdmin(address: string, role: 'user' | 'admin
   const data = await res.json();
   if (!res.ok || !data.success) {
     throw new Error(data.error || 'Failed to update user role.');
+  }
+  return data;
+}
+
+/**
+ * Move admin access to a new wallet, step 1: get the message each wallet must sign.
+ */
+export async function prepareAdminWalletChange(newAddress: string): Promise<{
+  current: { challengeId: string; message: string };
+  next: { challengeId: string; message: string };
+}> {
+  const res = await fetch(`${API_BASE_URL}/api/admin/wallet/prepare`, {
+    method: 'POST',
+    headers: getAdminAuthHeaders(),
+    credentials: 'include',
+    body: JSON.stringify({ newAddress }),
+  });
+  const data = await res.json();
+  if (!res.ok || !data.success) {
+    throw new Error(data.error || 'Could not start the wallet change.');
+  }
+  return data;
+}
+
+/**
+ * Move admin access to a new wallet, step 2: submit both signatures.
+ */
+export async function confirmAdminWalletChange(body: {
+  newAddress: string;
+  current: { challengeId: string; signature: string };
+  next: { challengeId: string; signature: string };
+}) {
+  const res = await fetch(`${API_BASE_URL}/api/admin/wallet/confirm`, {
+    method: 'POST',
+    headers: getAdminAuthHeaders(),
+    credentials: 'include',
+    body: JSON.stringify(body),
+  });
+  const data = await res.json();
+  if (!res.ok || !data.success) {
+    throw new Error(data.error || 'Could not change the admin wallet.');
   }
   return data;
 }

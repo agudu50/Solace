@@ -357,7 +357,7 @@ export async function adjustCreditsHandler(req, res) {
     // Apply to the balance users actually spend from (creditStore). The rows written
     // above are the admin ledger; without this the grant never reached the user's wallet.
     // adjustCredits also pushes the new balance to the user's open tabs in real time.
-    const applied = adjustCredits({ userAddress: walletAddress, delta, reason, actor: req.user.address });
+    const applied = await adjustCredits({ userAddress: walletAddress, delta, reason, actor: req.user.address });
     updatedBalance = applied.availableCredits;
 
     // Log to administrative audit logs

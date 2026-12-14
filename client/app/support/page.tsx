@@ -134,6 +134,7 @@ export default function SupportPage() {
           </div>
           <button
             type="button"
+            data-tour="report-problem"
             onClick={() => openReportIssue()}
             className="self-start sm:self-auto inline-flex items-center gap-2 h-10 px-4 rounded-xl bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-xs font-semibold hover:opacity-90 transition cursor-pointer"
           >

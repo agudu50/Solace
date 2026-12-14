@@ -8,6 +8,7 @@ import creditStore, {
   getUserBalance,
   getUserHistory,
   consumeCreditForContract,
+  hasPaidForContract,
   creditEvents,
   recordPurchaseAttempt,
 } from '../services/creditStore.js';
@@ -39,26 +40,22 @@ export async function auditContract(req, res, next) {
     const contractHash = calculatedHash;
     const auditType = isPostDeployment ? 'POST_DEPLOYMENT' : 'PRE_DEPLOYMENT';
 
-    const userWallet =
-      req.body.userWallet ||
-      req.body.auditor ||
-      req.body.walletAddress ||
-      (req.user && req.user.address) ||
-      (req.user && req.user.id);
-    const clientFeeReceipt = req.body.feeReceipt;
+    // Credits are only ever spent from the signed-in account, never one named in the request.
+    const userWallet = req.user ? req.user.address || req.user.id : null;
 
-    if (!userWallet && !clientFeeReceipt) {
+    if (!userWallet) {
       return res.status(401).json({
         success: false,
         needsAuth: true,
-        error: 'Authentication or wallet connection required to perform smart contract analysis.',
+        error: 'Sign in with your wallet or account to run a smart contract analysis.',
       });
     }
 
-    // Pre-check credit balance before invoking live AI engines (without deducting yet)
-    if (userWallet && !clientFeeReceipt) {
-      const balance = getUserBalance(userWallet);
-      if (!balance || balance.availableCredits < 1) {
+    // Pre-check before invoking the AI engines (nothing is deducted yet).
+    // Re-auditing code this account already paid for is free, even with no credits left.
+    if (!(await hasPaidForContract(userWallet, contractHash))) {
+      const balance = await getUserBalance(userWallet);
+      if (balance.availableCredits < 1) {
         return res.status(402).json({
           success: false,
           needsCredits: true,
@@ -82,25 +79,11 @@ export async function auditContract(req, res, next) {
     }
 
     // Deduct 1 audit credit only after live AI confirms valid smart contract analysis
-    let creditReceipt = null;
-    if (userWallet) {
-      try {
-        creditReceipt = consumeCreditForContract({
-          userAddress: userWallet,
-          contractHash,
-        });
-      } catch (cErr) {
-        if (!clientFeeReceipt) {
-          return res.status(402).json({
-            success: false,
-            needsCredits: true,
-            error:
-              cErr.message ||
-              'Insufficient audit credits. Please purchase a prepaid credit bundle (Starter: 30 XLM for 3 audits, Growth: 60 XLM for 6 audits, or Professional: 90 XLM for 9 audits).',
-            packages: getPackages(),
-          });
-        }
-      }
+    let creditReceipt;
+    try {
+      creditReceipt = await consumeCreditForContract({ userAddress: userWallet, contractHash });
+    } catch (cErr) {
+      return res.status(402).json({ success: false, needsCredits: true, error: cErr.message, packages: getPackages() });
     }
 
     // Persist the completed report so it can later be published by its owner.
@@ -115,7 +98,7 @@ export async function auditContract(req, res, next) {
           [
             jobId,
             req.user?.id || null,
-            req.user?.address || (req.user ? null : userWallet) || null,
+            req.user.address || null,
             req.body.contractName || 'Soroban Contract',
             contractHash,
             report.riskScore,
@@ -130,7 +113,7 @@ export async function auditContract(req, res, next) {
         jobs.unshift({
           id: jobId,
           user_id: req.user?.id || null,
-          wallet_address: req.user?.address || (req.user ? null : userWallet) || null,
+          wallet_address: req.user.address || null,
           contract_name: req.body.contractName || 'Soroban Contract',
           contract_hash: contractHash,
           credits_reserved: 10,
@@ -157,20 +140,17 @@ export async function auditContract(req, res, next) {
 
     const contractInfo = sorobanService.getContractInfo();
 
-    let feeReceipt = clientFeeReceipt || null;
-    if (!feeReceipt && creditReceipt) {
-      feeReceipt = {
-        success: true,
-        status: 'CREDIT_DEDUCTED',
-        currency: 'XLM',
-        payer: userWallet,
-        contractHash,
-        contractId: contractInfo.contractId,
-        remainingCredits: creditReceipt.remainingCredits,
-        creditConsumed: creditReceipt.deducted,
-        timestamp: new Date().toISOString(),
-      };
-    }
+    const feeReceipt = {
+      success: true,
+      status: 'CREDIT_DEDUCTED',
+      currency: 'XLM',
+      payer: userWallet,
+      contractHash,
+      contractId: contractInfo.contractId,
+      remainingCredits: creditReceipt.remainingCredits,
+      creditConsumed: creditReceipt.deducted,
+      timestamp: new Date().toISOString(),
+    };
 
     // Soroban invocation payload for record_audit
     const onChainPayload = {
@@ -196,6 +176,8 @@ export async function auditContract(req, res, next) {
       contractInfo,
       onChainPayload,
       feeReceipt,
+      creditBalance: creditReceipt.balance,
+      creditConsumed: creditReceipt.deducted,
     });
   } catch (error) {
     console.error(`[!] [Audit] Request failed: ${error.message}`);
@@ -650,13 +632,13 @@ export function getPackagesHandler(req, res) {
   }
 }
 
-export function getUserCreditsHandler(req, res) {
+export async function getUserCreditsHandler(req, res) {
   try {
     const { address } = req.params;
     if (!address) {
       return res.status(400).json({ success: false, error: 'User wallet address is required in URL.' });
     }
-    const balance = getUserBalance(address);
+    const balance = await getUserBalance(address);
     res.status(200).json({
       success: true,
       data: balance,
@@ -666,14 +648,14 @@ export function getUserCreditsHandler(req, res) {
   }
 }
 
-export function getUserCreditHistoryHandler(req, res) {
+export async function getUserCreditHistoryHandler(req, res) {
   try {
     const { address } = req.params;
     if (!address) {
       return res.status(400).json({ success: false, error: 'User wallet address is required in URL.' });
     }
-    const history = getUserHistory(address);
-    const balance = getUserBalance(address);
+    const history = await getUserHistory(address);
+    const balance = await getUserBalance(address);
     res.status(200).json({
       success: true,
       balance,
@@ -701,19 +683,19 @@ export function getUserCreditHistoryHandler(req, res) {
  * wallet, so nobody can add entries to someone else's history.
  * POST /api/credits/purchase-attempt
  */
-export function purchaseAttemptHandler(req, res) {
+export async function purchaseAttemptHandler(req, res) {
   try {
     const address = req.user?.address;
     if (!address) return res.status(400).json({ success: false, error: 'A wallet session is required.' });
     const { packageId, status, stage, error } = req.body || {};
-    const entry = recordPurchaseAttempt({ userAddress: address, packageId, status, stage, error });
+    const entry = await recordPurchaseAttempt({ userAddress: address, packageId, status, stage, error });
     res.status(201).json({ success: true, entry });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
   }
 }
 
-export function creditStreamHandler(req, res) {
+export async function creditStreamHandler(req, res) {
   const address = (req.params.address || '').trim();
   if (!/^G[A-Z2-7]{55}$/.test(address)) {
     return res.status(400).json({ success: false, error: 'Valid Stellar wallet address required.' });
@@ -731,7 +713,10 @@ export function creditStreamHandler(req, res) {
 data: ${JSON.stringify(data)}
 
 `);
-  send('balance', { balance: getUserBalance(address), reason: 'SNAPSHOT', delta: 0 });
+  // A failed snapshot is not fatal: the client also fetches the balance directly.
+  getUserBalance(address)
+    .then((balance) => send('balance', { balance, reason: 'SNAPSHOT', delta: 0 }))
+    .catch((err) => console.error(`[!] [Credits] Balance snapshot failed: ${err.message}`));
 
   const onChange = (evt) => {
     if (evt.userAddress === address) send('balance', evt);
@@ -797,7 +782,7 @@ export async function submitPackagePurchaseTxHandler(req, res) {
     console.error(`[-] [AuditController] Failed to submit package purchase tx: ${err.message}`);
     // Keep a record so the user sees the failed purchase in their history and can report it.
     try {
-      recordPurchaseAttempt({
+      await recordPurchaseAttempt({
         userAddress: req.body?.userAddress,
         packageId: req.body?.packageId,
         status: 'FAILED',
@@ -809,18 +794,15 @@ export async function submitPackagePurchaseTxHandler(req, res) {
   }
 }
 
-export function consumeCreditHandler(req, res) {
+export async function consumeCreditHandler(req, res) {
   try {
-    const { userAddress, contractHash } = req.body;
-    if (!userAddress || !contractHash) {
-      return res.status(400).json({
-        success: false,
-        error: 'userAddress and contractHash are required to consume credit.',
-      });
+    const { contractHash } = req.body;
+    if (!contractHash) {
+      return res.status(400).json({ success: false, error: 'contractHash is required to consume credit.' });
     }
 
-    const result = consumeCreditForContract({
-      userAddress,
+    const result = await consumeCreditForContract({
+      userAddress: req.user.address || req.user.id,
       contractHash,
     });
     res.status(200).json(result);
