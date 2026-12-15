@@ -103,7 +103,7 @@ async function callOpenRouterAudit({ modelId, codeSnippet, isPostDeployment }) {
   const maxTokens = isFree
     ? Number(process.env.OPENROUTER_FREE_MAX_TOKENS) || 20000
     : Number(process.env.OPENROUTER_MAX_TOKENS) || 3500;
-  const timeoutMs = Number(process.env.OPENROUTER_TIMEOUT_MS) || (isFree ? 180000 : 90000);
+  const timeoutMs = Number(process.env.OPENROUTER_TIMEOUT_MS) || (isFree ? 300000 : 90000);
 
   console.log(`[*] [OpenRouter] Invoking live OpenRouter model ${modelId}...`);
   // Free models share upstream capacity and often return 429 / 5xx or drop the
@@ -449,7 +449,7 @@ async function runOpenRouterAudit(codeSnippet, isPostDeployment) {
     .map((m) => m.trim())
     .filter(Boolean);
   // Overall budget so a run of slow/busy free models can't stall the audit indefinitely.
-  const budgetMs = Number(process.env.OPENROUTER_TOTAL_BUDGET_MS) || 420000;
+  const budgetMs = Number(process.env.OPENROUTER_TOTAL_BUDGET_MS) || 600000;
 
   try {
     let orResult = null;

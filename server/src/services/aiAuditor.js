@@ -34,8 +34,18 @@ export async function analyzeContractWithGemini(codeSnippet, isPostDeployment = 
 
   let lastError;
 
-  // Iterate through available models with immediate fail-over
-  for (const model of CANDIDATE_MODELS) {
+  // Pass 1 tries every model with immediate fail-over. Pass 2 retries only the models that
+  // were busy (429/5xx/timeout) after a short pause, since capacity usually frees up within
+  // seconds. This keeps Gemini from giving up while OpenRouter (which already retries) succeeds.
+  const maxPasses = Number(process.env.GEMINI_MAX_PASSES) || 2;
+  let queue = CANDIDATE_MODELS;
+  for (let pass = 1; pass <= maxPasses && queue.length; pass++) {
+  if (pass > 1) {
+    console.warn(`[!] Gemini: retrying busy models (${queue.join(', ')}) in 6s...`);
+    await new Promise((r) => setTimeout(r, 6000));
+  }
+  const busy = [];
+  for (const model of queue) {
     try {
       const response = await ai.models.generateContent({
         model,
@@ -72,10 +82,13 @@ export async function analyzeContractWithGemini(codeSnippet, isPostDeployment = 
       }
     } catch (error) {
       lastError = error;
+      const transient = [429, 500, 502, 503, 504].includes(Number(error?.status)) || /timeout|abort|fetch failed|overloaded|unavailable/i.test(error?.message || '');
+      if (transient) busy.push(model);
       console.warn(`[!] Model ${model} unavailable (${error?.status || error?.message || 'Error'}). Failing over instantly to next candidate...`);
-      // Do not sleep; immediately try next candidate model
       continue;
     }
+  }
+  queue = busy;
   }
 
   console.error('All Gemini AI Audit Candidates Failed:', lastError);
